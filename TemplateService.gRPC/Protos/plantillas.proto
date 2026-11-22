@@ -1,0 +1,27 @@
+// TemplateService.gRPC · contrato del servicio de Plantillas (Proyecto final · Checkpoint 1)
+// El gateway lo llama (síncrono) para armar el texto del mensaje según el tipo de notificación.
+// Es el servicio que se apaga para probar el circuit breaker (R5).
+syntax = "proto3";
+
+option csharp_namespace = "ECommerceGRPC.Templates";
+
+package templates.v1;
+
+service TemplateService {
+  // Unary: devuelve el texto final de un mensaje, con los parámetros ya reemplazados.
+  // Errores:
+  //   InvalidArgument · type o channel vacíos, o falta algún parámetro que la plantilla necesita.
+  //   NotFound        · no existe plantilla para esa combinación de type y channel.
+  rpc RenderTemplate (RenderTemplateRequest) returns (TemplateReply);
+}
+
+message RenderTemplateRequest {
+  string type = 1;                   // tipo de notificación, p. ej. "ORDER_SHIPPED"
+  string channel = 2;                // "EMAIL" o "SMS": el texto puede cambiar según el canal
+  map<string, string> parameters = 3;  // valores a reemplazar, p. ej. { "order_id": "1001", "name": "Ana" }
+}
+
+message TemplateReply {
+  string subject = 1;                // asunto; vacío en los canales que no lo usan (SMS)
+  string body = 2;                   // texto final, sin marcadores pendientes
+}

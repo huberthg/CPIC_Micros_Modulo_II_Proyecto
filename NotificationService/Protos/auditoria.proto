@@ -1,0 +1,55 @@
+// AuditService.gRPC · contrato del servicio de Auditoría (Proyecto final · Checkpoint 1)
+// El consumidor de la cola lo llama (síncrono) para registrar cada envío: es la prueba de que no se perdió nada.
+syntax = "proto3";
+
+option csharp_namespace = "ECommerceGRPC.Audit";
+
+package audit.v1;
+
+service AuditService {
+  // Unary: registra el resultado de un envío.
+  // Idempotente por event_id: si ya existe un registro con ese event_id, no crea otro
+  // y devuelve el existente (already_existed = true).
+  // Errores:
+  //   InvalidArgument · event_id vacío, user_id <= 0, o result sin especificar.
+  rpc RecordDelivery (RecordDeliveryRequest) returns (DeliveryReply);
+
+  // Server streaming: un mensaje por registro. Sirve para comprobar que
+  // "cien solicitudes seguidas terminan todas auditadas". Con event_id vacío lista todos.
+  rpc ListDeliveries (ListDeliveriesRequest) returns (stream DeliveryReply);
+}
+
+// Resultado final de un envío.
+enum DeliveryResult {
+  DELIVERY_RESULT_UNSPECIFIED = 0;   // valor por defecto de proto3: se rechaza al registrar
+  DELIVERY_RESULT_SENT = 1;          // el canal lo envió
+  DELIVERY_RESULT_FAILED = 2;        // el canal falló y se agotaron los intentos
+  DELIVERY_RESULT_DUPLICATE = 3;     // se descartó sin enviar porque el event_id ya se había visto
+}
+
+message RecordDeliveryRequest {
+  string event_id = 1;               // id del evento de la notificación: clave de idempotencia (R4)
+  int32 user_id = 2;                 // destinatario (UserService)
+  string type = 3;                   // tipo de notificación, p. ej. "ORDER_SHIPPED"
+  string channel = 4;                // "EMAIL" o "SMS"
+  DeliveryResult result = 5;
+  int32 attempts = 6;                // cuántos intentos hizo el consumidor
+  string detail = 7;                 // motivo del fallo; vacío si se envió bien
+}
+
+message ListDeliveriesRequest {
+  string event_id = 1;               // opcional: filtra por un evento; vacío = todos
+}
+
+message DeliveryReply {
+  string audit_id = 1;               // id del registro de auditoría
+  string event_id = 2;
+  int32 user_id = 3;
+  string type = 4;
+  string channel = 5;
+  DeliveryResult result = 6;
+  int32 attempts = 7;
+  string detail = 8;
+  string recorded_at = 9;            // fecha y hora UTC, formato ISO 8601
+  bool already_existed = 10;         // true si RecordDelivery encontró un registro previo con ese event_id
+}

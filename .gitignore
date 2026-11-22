@@ -1,0 +1,38 @@
+# .NET build output
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+publish/
+*.nupkg
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.userprefs
+
+# Test and coverage output
+TestResults/
+coverage/
+*.trx
+
+# Logs
+*.log
+logs/
+
+# Local secrets and environment overrides
+.env
+.env.*
+appsettings.*.local.json
+secrets.json
+
+# OS files
+Thumbs.db
+.DS_Store
+desktop.ini
+
+# Node (newman / Postman runs)
+node_modules/
