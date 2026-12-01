@@ -19,10 +19,6 @@ public class ProductoDto
 
 public record ActualizarStockDto(int Cantidad);
 
-public record CrearProductoDto(string Nombre, string? Descripcion, decimal Precio, int Stock, string Categoria);
-
-public record RegistroDto(string Email, string Nombre, string Apellido, string Clave);
-
 public record UsuarioDto(int Id, string Email, string NombreCompleto, bool Activo, DateTime CreadoEl);
 
 public record LineaPedidoDto(int ProductoId, int Cantidad);
@@ -30,3 +26,6 @@ public record LineaPedidoDto(int ProductoId, int Cantidad);
 public record PedidoDto(List<LineaPedidoDto> Lineas);
 
 public record ValidacionPedidoDto(bool Valido, List<string> Problemas, decimal Total);
+
+// Clase 3: respuesta de POST /api/v1/pedidos. 202 = aceptado: la notificación llega después, por mensajería.
+public record PedidoCreadoDto(int PedidoId, decimal Total, string EventoId, string Estado);

@@ -24,7 +24,14 @@ enum DeliveryResult {
   DELIVERY_RESULT_UNSPECIFIED = 0;   // valor por defecto de proto3: se rechaza al registrar
   DELIVERY_RESULT_SENT = 1;          // el canal lo envió
   DELIVERY_RESULT_FAILED = 2;        // el canal falló y se agotaron los intentos
-  DELIVERY_RESULT_DUPLICATE = 3;     // se descartó sin enviar porque el event_id ya se había visto
+
+  // Decisión de diseño (Avance 2): no existe un resultado DUPLICATE.
+  // RecordDelivery es idempotente por event_id, así que un segundo registro con el mismo event_id
+  // se ignoraría y DUPLICATE nunca se podría guardar. Ante un duplicado, el consumidor NO llama a
+  // Auditoría: borra el mensaje de la cola, lo deja en el log y lo cuenta en las métricas.
+  // El número y el nombre quedan reservados para que nadie los reutilice con otro significado.
+  reserved 3;
+  reserved "DELIVERY_RESULT_DUPLICATE";
 }
 
 message RecordDeliveryRequest {

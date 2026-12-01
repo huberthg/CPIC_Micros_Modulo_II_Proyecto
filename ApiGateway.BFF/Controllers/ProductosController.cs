@@ -38,36 +38,15 @@ public class ProductosController(ProductService.ProductServiceClient productos) 
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ProductoDto>> Obtener(int id, CancellationToken ct)
     {
-        // TODO 2 · Llame a productos.GetProductAsync con un GetProductRequest { Id = id }
-        //   y devuelva Ok(Mapeos.ADto(reply)). Si no existe, gRPC responde NotFound
-        //   y RpcExceptionHandler lo convierte en 404: no hace falta un try/catch.
         var reply = await productos.GetProductAsync(new GetProductRequest { Id = id }, cancellationToken: ct);
         return Ok(Mapeos.ADto(reply));
-    }
-
-    /// <summary>Crea un producto en el catálogo. Solo el rol Admin.</summary>
-    /// <remarks>Por dentro llama a CreateProduct. Responde 201 con la ruta del GET por id en el encabezado Location.
-    /// 400 si faltan datos o el precio no es mayor que 0; 409 si ya existe un producto con ese nombre.</remarks>
-    [Authorize(Roles = "Admin")]
-    [HttpPost]
-    [EnableRateLimiting("escrituras")]
-    [ProducesResponseType<ProductoDto>(StatusCodes.Status201Created)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
-    public async Task<ActionResult<ProductoDto>> Crear(CrearProductoDto dto, CancellationToken ct)
-    {
-        var reply = await productos.CreateProductAsync(Mapeos.ACreateProduct(dto), cancellationToken: ct);
-        return CreatedAtAction(nameof(Obtener), new { id = reply.Id }, Mapeos.ADto(reply));
     }
 
     /// <summary>Cambia el stock de un producto. Solo el rol Admin.</summary>
     /// <remarks>Por dentro llama a UpdateStock, que además avisa a quien esté mirando WatchStock.</remarks>
     [Authorize(Roles = "Admin")]
-    [HttpPut("{id:int}/stock")]
     [EnableRateLimiting("escrituras")]
+    [HttpPut("{id:int}/stock")]
     [ProducesResponseType<ProductoDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -76,9 +55,6 @@ public class ProductosController(ProductService.ProductServiceClient productos) 
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<ProductoDto>> ActualizarStock(int id, ActualizarStockDto dto, CancellationToken ct)
     {
-        // TODO 5 · Proteja esta acción con [Authorize(Roles = "Admin")] (arriba de [HttpPut]).
-        //   Después llame a productos.UpdateStockAsync(Mapeos.AUpdateStock(id, dto))
-        //   y devuelva Ok(Mapeos.ADto(reply)).
         var reply = await productos.UpdateStockAsync(Mapeos.AUpdateStock(id, dto), cancellationToken: ct);
         return Ok(Mapeos.ADto(reply));
     }

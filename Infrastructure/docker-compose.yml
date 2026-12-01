@@ -1,8 +1,9 @@
-# ECommerceGRPC · Clase 2 · Microservicios Resilientes (Nivel 2) · kit «estudiante»
+# ECommerceGRPC · Clase 3 · Microservicios Resilientes (Nivel 2) · kit «solución»
 #
 #   docker compose up -d --build     → levanta todo (siempre con --build: así Docker usa SU código, no una imagen vieja)
 #   docker compose ps                → estado de cada servicio
 #   docker compose logs -f gateway   → mensajes del gateway
+#   docker compose logs -f notification-service → lo que hace el consumidor de la cola
 #   docker compose down              → apaga (los datos se conservan)
 #
 # Afuera (su máquina)               Adentro (la red de Docker)
@@ -10,19 +11,39 @@
 #   Productos gRPC          localhost:7001   product-grpc:7001
 #   Usuarios gRPC           localhost:7002   user-grpc:7002
 #   Pedidos gRPC            localhost:7003   order-grpc:7003
+#   Notificaciones (Clase 3) localhost:5003  notification-service:5003
+#   LocalStack SNS/SQS (C3) localhost:4566   localstack:4566     cuenta 000000000000, región us-east-1
 #   Catálogo REST (Nivel 1) localhost:5001   catalog-service:8080
 #   Usuarios REST (Nivel 1) localhost:5002   user-service:8080
 #   SQL Server              localhost,1434   sqlserver,1433      sa / Password123!
 #
-# Este kit usa su propio nombre de proyecto y sus propias imágenes (etiqueta :c2).
-# Antes de levantarlo, apague cualquier otro kit del curso: comparten los puertos.
-name: ecommerce-grpc-c2
+# Este kit usa su propio nombre de proyecto y sus propias imágenes (etiqueta :c3-solucion).
+# Antes de levantarlo, apague cualquier otro kit del curso y el LocalStack del asincrónico 2: comparten los puertos.
+name: ecommerce-grpc-c3-solucion
 
 services:
 
+  # Nuevo en la Clase 3: AWS simulado (solo SNS y SQS). Al arrancar ejecuta init/crear-recursos.sh.
+  localstack:
+    image: localstack/localstack:4.14.0
+    container_name: c3sol-localstack
+    ports:
+      - "4566:4566"
+    environment:
+      - SERVICES=sqs,sns
+      - AWS_DEFAULT_REGION=us-east-1
+    volumes:
+      - ./init/crear-recursos.sh:/etc/localstack/init/ready.d/crear-recursos.sh:ro
+      - ./scripts:/scripts:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:4566/_localstack/init/ready | grep -q '\"completed\": true'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2019-latest
-    container_name: c2-sqlserver
+    container_name: c3sol-sqlserver
     environment:
       - ACCEPT_EULA=Y
       - SA_PASSWORD=Password123!
@@ -43,8 +64,8 @@ services:
     build:
       context: ..
       dockerfile: CatalogService/Dockerfile
-    image: ecommerce-grpc/catalog-service:c2
-    container_name: c2-catalog-rest
+    image: ecommerce-grpc/catalog-service:c3-solucion
+    container_name: c3sol-catalog-rest
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - ConnectionStrings__SqlServer=Server=sqlserver,1433;Database=CatalogDB;User Id=sa;Password=Password123!;TrustServerCertificate=True;Encrypt=False
@@ -67,8 +88,8 @@ services:
     build:
       context: ..
       dockerfile: UserService/Dockerfile
-    image: ecommerce-grpc/user-service:c2
-    container_name: c2-user-rest
+    image: ecommerce-grpc/user-service:c3-solucion
+    container_name: c3sol-user-rest
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - ConnectionStrings__SqlServer=Server=sqlserver,1433;Database=UserDB;User Id=sa;Password=Password123!;TrustServerCertificate=True;Encrypt=False
@@ -88,8 +109,8 @@ services:
   product-grpc:
     build:
       context: ../ProductService.gRPC
-    image: ecommerce-grpc/product-grpc:c2
-    container_name: c2-product-grpc
+    image: ecommerce-grpc/product-grpc:c3-solucion
+    container_name: c3sol-product-grpc
     environment:
       - ConnectionStrings__SqlServer=Server=sqlserver,1433;Database=CatalogDB;User Id=sa;Password=Password123!;TrustServerCertificate=True;Encrypt=False
     ports:
@@ -102,8 +123,8 @@ services:
   user-grpc:
     build:
       context: ../UserService.gRPC
-    image: ecommerce-grpc/user-grpc:c2
-    container_name: c2-user-grpc
+    image: ecommerce-grpc/user-grpc:c3-solucion
+    container_name: c3sol-user-grpc
     environment:
       - ConnectionStrings__SqlServer=Server=sqlserver,1433;Database=UserDB;User Id=sa;Password=Password123!;TrustServerCertificate=True;Encrypt=False
     ports:
@@ -112,27 +133,47 @@ services:
       user-service:
         condition: service_healthy
 
-  # Nuevo en la Clase 2: valida pedidos llamando a Usuarios y a Productos.
+  # Clase 2: valida pedidos llamando a Usuarios y a Productos. Clase 3: los crea y publica OrderCreated en SNS.
   order-grpc:
     build:
       context: ../OrderService.gRPC
-    image: ecommerce-grpc/order-grpc:c2
-    container_name: c2-order-grpc
+    image: ecommerce-grpc/order-grpc:c3-solucion
+    container_name: c3sol-order-grpc
     environment:
       - GrpcServicios__Usuarios=http://user-grpc:7002
       - GrpcServicios__Productos=http://product-grpc:7001
+      - AWS__ServiceURL=http://localstack:4566
+      - Mensajeria__TopicoPedidos=arn:aws:sns:us-east-1:000000000000:pedidos-creados
     ports:
       - "7003:7003"
     depends_on:
-      - product-grpc
-      - user-grpc
+      product-grpc:
+        condition: service_started
+      user-grpc:
+        condition: service_started
+      localstack:
+        condition: service_healthy
+
+  # Nuevo en la Clase 3: consume la cola pedidos-notificar y «envía» la notificación de cada pedido.
+  notification-service:
+    build:
+      context: ../NotificationService
+    image: ecommerce-grpc/notification-service:c3-solucion
+    container_name: c3sol-notification
+    environment:
+      - AWS__ServiceURL=http://localstack:4566
+    ports:
+      - "5003:5003"
+    depends_on:
+      localstack:
+        condition: service_healthy
 
   # Nuevo en la Clase 2: la única puerta de entrada para los clientes REST.
   gateway:
     build:
       context: ../ApiGateway.BFF
-    image: ecommerce-grpc/api-gateway:c2
-    container_name: c2-gateway
+    image: ecommerce-grpc/api-gateway:c3-solucion
+    container_name: c3sol-gateway
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - GrpcServicios__Productos=http://product-grpc:7001

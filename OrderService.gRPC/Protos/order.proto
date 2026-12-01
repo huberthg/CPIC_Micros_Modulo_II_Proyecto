@@ -1,6 +1,7 @@
-// OrderService.gRPC · contrato del servicio de Pedidos (Clase 2)
-// Valida un pedido preguntándoles a otros dos servicios gRPC: Usuarios y Productos.
-// No guarda nada todavía: crear y procesar pedidos llega con la mensajería (sesión 3).
+// OrderService.gRPC · contrato del servicio de Pedidos (Clase 3)
+// Clase 2: ValidateOrder pregunta a Usuarios y a Productos.
+// Clase 3: CreateOrder valida, asigna un número y PUBLICA el evento OrderCreated en SNS.
+//          No espera a nadie: quien necesite saber del pedido se suscribe al tópico.
 syntax = "proto3";
 
 option csharp_namespace = "ECommerceGRPC.Orders";
@@ -11,6 +12,11 @@ service OrderService {
   // Unary. Revisa que el usuario exista y esté activo, y que cada producto
   // exista y tenga stock suficiente. Devuelve el total si todo está bien.
   rpc ValidateOrder (ValidateOrderRequest) returns (ValidateOrderReply);
+
+  // Unary. Valida como ValidateOrder; si el pedido es válido le asigna un número
+  // y publica OrderCreated en el tópico SNS «pedidos-creados». Si no es válido,
+  // responde FAILED_PRECONDITION con los problemas y no publica nada.
+  rpc CreateOrder (ValidateOrderRequest) returns (CreateOrderReply);
 }
 
 message OrderItem {
@@ -27,4 +33,10 @@ message ValidateOrderReply {
   bool is_valid = 1;
   repeated string problems = 2;   // vacío si el pedido es válido
   double total = 3;               // suma de precio × cantidad de los productos válidos
+}
+
+message CreateOrderReply {
+  int32 order_id = 1;
+  double total = 2;
+  string event_id = 3;            // identificador del evento publicado (sirve para detectar duplicados)
 }

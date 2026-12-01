@@ -92,16 +92,19 @@ builder.Services.AddRateLimiter(o =>
         http.Connection.RemoteIpAddress?.ToString() ?? "sin-ip",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromSeconds(10) }));
 
+    // Clase 3 · Pedidos: 20 por minuto por usuario.
+    o.AddPolicy("pedidos", http => RateLimitPartition.GetFixedWindowLimiter(
+        http.User.Identity?.Name ?? "anonimo",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
+
     // Inicio de sesión: 10 intentos por minuto por IP (frena a quien adivina claves).
     o.AddPolicy("login", http => RateLimitPartition.GetFixedWindowLimiter(
         http.Connection.RemoteIpAddress?.ToString() ?? "sin-ip",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
 
-    // TODO 4 · Agregue la política "escrituras": 3 solicitudes cada 30 segundos por USUARIO.
-    //   La partición es http.User.Identity?.Name (el correo del token), no la IP.
-    //   Después aplíquela al PUT de stock con [EnableRateLimiting("escrituras")].
+    // Escrituras: 3 solicitudes cada 30 segundos por USUARIO (sale del token, no de la IP).
     o.AddPolicy("escrituras", http => RateLimitPartition.GetFixedWindowLimiter(
-        http.User.Identity?.Name ?? "sin-usuario",
+        http.User.Identity?.Name ?? "anonimo",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 3, Window = TimeSpan.FromSeconds(30) }));
 });
 
