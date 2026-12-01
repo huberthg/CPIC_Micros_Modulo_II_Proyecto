@@ -1,5 +1,6 @@
-// TemplateService.gRPC · puerto 7004 (HTTP/2) · esqueleto del Checkpoint 2: compila y responde Unimplemented.
+// TemplateService.gRPC · puerto 7004 (HTTP/2) · moldes en memoria (RenderTemplate).
 using Serilog;
+using TemplateService.gRPC.Plantillas;
 using TemplateService.gRPC.Services;
 
 Log.Logger = new LoggerConfiguration()
@@ -11,6 +12,7 @@ Log.Logger = new LoggerConfiguration()
 var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseSerilog();
 
+builder.Services.AddSingleton<ICatalogoPlantillas, CatalogoPlantillasEnMemoria>();
 builder.Services.AddGrpc(options => options.EnableDetailedErrors = true);
 builder.Services.AddGrpcReflection();
 

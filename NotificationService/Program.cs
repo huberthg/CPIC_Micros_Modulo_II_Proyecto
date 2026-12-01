@@ -1,13 +1,23 @@
-// NotificationService · puerto 5003 · Clase 3.
-//   Por dentro: un consumidor (BackgroundService) que lee la cola SQS «pedidos-notificar».
-//   Por fuera: unos endpoints REST de apoyo para la clase (no pasan por el gateway):
-//     GET  /notificaciones                      → lo que ya se envió
+// NotificationService · puerto 5003 · Clase 3 + proyecto final.
+//   Por dentro: dos consumidores (BackgroundService):
+//     · ConsumidorPedidos        lee «pedidos-notificar» (clase 3: un correo por pedido creado)
+//     · ConsumidorNotificaciones lee «notificaciones-enviar» (proyecto: lo que publica POST /api/v1/notificaciones),
+//       envía por EMAIL o SMS (simulados) y registra cada envío en Auditoría.
+//   Por fuera: unos endpoints REST de apoyo (no pasan por el gateway):
+//     GET  /notificaciones                      → lo que ya se envió (pedidos, clase 3)
+//     GET  /envios                              → lo que ya se envió por EMAIL y SMS (proyecto)
 //     GET  /colas                               → mensajes en pedidos-notificar y en su DLQ
-//     POST /simulacion/correo-caido?activo=true → cada envío falla (para ver reintentos y DLQ)
-//     POST /dlq/reprocesar                      → devuelve los mensajes de la DLQ a la cola
+//     POST /simulacion/correo-caido?activo=true → cada envío de pedidos falla (reintentos y DLQ)
+//     POST /simulacion/canal-caido?canal=EMAIL&activo=true → cada envío por ese canal falla (reintentos y DLQ)
+//     GET  /metricas/notificaciones             → R7: enviadas y fallidas, latencia (P95) por tipo, tasa de éxito por canal
+//     POST /metricas/notificaciones/reiniciar   → pone las métricas en cero (para medir una carga de prueba)
+//     POST /dlq/reprocesar                      → devuelve los mensajes de la DLQ de pedidos a su cola
 using Amazon.Runtime;
 using Amazon.SQS;
+using ECommerceGRPC.Audit;
+using NotificationService.Canales;
 using NotificationService.Mensajeria;
+using NotificationService.Metricas;
 using NotificationService.Notificaciones;
 using Serilog;
 
@@ -36,6 +46,24 @@ builder.Services.AddSingleton<ControlDuplicados>();
 builder.Services.AddSingleton<ReprocesadorDlq>();
 builder.Services.AddHostedService<ConsumidorPedidos>();
 
+// ── Proyecto final: notificaciones por EMAIL y SMS con registro en Auditoría ──
+builder.Services.AddGrpcClient<AuditService.AuditServiceClient>(o =>
+    o.Address = new Uri(config["GrpcServicios:Auditoria"]!));
+builder.Services.AddSingleton<IAuditoriaEnvios, AuditoriaEnviosGrpc>();
+builder.Services.AddSingleton<RegistroEnvios>();
+builder.Services.AddSingleton<ICanalEnvio>(sp => new CanalSimulado(
+    "EMAIL", n => n.Email, sp.GetRequiredService<RegistroEnvios>(), sp.GetRequiredService<ILogger<CanalSimulado>>()));
+builder.Services.AddSingleton<ICanalEnvio>(sp => new CanalSimulado(
+    "SMS", n => $"usuario {n.UserId}", sp.GetRequiredService<RegistroEnvios>(), sp.GetRequiredService<ILogger<CanalSimulado>>()));
+builder.Services.AddSingleton<CanalesDeEnvio>();
+builder.Services.AddSingleton(new OpcionesEnvio(config.GetValue<int>("Mensajeria:MaxReceiveCount")));
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<MetricasNotificaciones>();
+builder.Services.AddSingleton<IMetricasNotificaciones>(sp => sp.GetRequiredService<MetricasNotificaciones>());
+builder.Services.AddSingleton<IConsultaMetricas>(sp => sp.GetRequiredService<MetricasNotificaciones>());
+builder.Services.AddSingleton<ProcesadorNotificaciones>();
+builder.Services.AddHostedService<ConsumidorNotificaciones>();
+
 var app = builder.Build();
 
 app.MapGet("/health", () => Results.Ok(new { estado = "ok", servicio = "NotificationService" }));
@@ -49,6 +77,27 @@ app.MapPost("/simulacion/correo-caido", (bool activo, ServicioCorreo correo, ILo
     correo.CorreoCaido = activo;
     log.LogWarning("Simulación: correo {Estado}", activo ? "CAÍDO (cada envío falla)" : "funcionando");
     return Results.Ok(new { correoCaido = activo });
+});
+
+app.MapGet("/envios", (RegistroEnvios envios) => Results.Ok(envios.Todos()));
+
+app.MapPost("/simulacion/canal-caido", (string canal, bool activo, CanalesDeEnvio canales, ILogger<Program> log) =>
+{
+    if (!canales.Simular(canal, activo))
+        return Results.NotFound(new { error = $"No existe el canal simulado {canal}." });
+
+    log.LogWarning("Simulación: canal {Canal} {Estado}", canal.ToUpperInvariant(),
+        activo ? "CAÍDO (cada envío falla)" : "funcionando");
+    return Results.Ok(new { canal = canal.ToUpperInvariant(), caido = activo });
+});
+
+app.MapGet("/metricas/notificaciones", (IConsultaMetricas metricas) => Results.Ok(metricas.Resumen()));
+
+app.MapPost("/metricas/notificaciones/reiniciar", (IConsultaMetricas metricas, ILogger<Program> log) =>
+{
+    metricas.Reiniciar();
+    log.LogWarning("Métricas de notificaciones reiniciadas en cero.");
+    return Results.NoContent();
 });
 
 app.MapPost("/dlq/reprocesar", async (ReprocesadorDlq dlq, CancellationToken ct) =>

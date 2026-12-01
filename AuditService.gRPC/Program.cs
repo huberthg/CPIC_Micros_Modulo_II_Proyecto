@@ -1,4 +1,5 @@
-// AuditService.gRPC · puerto 7005 (HTTP/2) · esqueleto del Checkpoint 2: compila y responde Unimplemented.
+// AuditService.gRPC · puerto 7005 (HTTP/2) · registros en memoria (RecordDelivery, ListDeliveries).
+using AuditService.gRPC.Auditoria;
 using AuditService.gRPC.Services;
 using Serilog;
 
@@ -11,6 +12,8 @@ Log.Logger = new LoggerConfiguration()
 var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseSerilog();
 
+builder.Services.AddSingleton<IRepositorioAuditoria, RepositorioAuditoriaEnMemoria>();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddGrpc(options => options.EnableDetailedErrors = true);
 builder.Services.AddGrpcReflection();
 

@@ -11,6 +11,8 @@
 #   Productos gRPC          localhost:7001   product-grpc:7001
 #   Usuarios gRPC           localhost:7002   user-grpc:7002
 #   Pedidos gRPC            localhost:7003   order-grpc:7003
+#   Plantillas gRPC (Proyecto) localhost:7004 template-grpc:7004
+#   Auditoría gRPC (Proyecto)  localhost:7005 audit-grpc:7005
 #   Notificaciones (Clase 3) localhost:5003  notification-service:5003
 #   LocalStack SNS/SQS (C3) localhost:4566   localstack:4566     cuenta 000000000000, región us-east-1
 #   Catálogo REST (Nivel 1) localhost:5001   catalog-service:8080
@@ -154,7 +156,26 @@ services:
       localstack:
         condition: service_healthy
 
-  # Nuevo en la Clase 3: consume la cola pedidos-notificar y «envía» la notificación de cada pedido.
+  # Proyecto final (R2): arma el texto del mensaje según el tipo y el canal. Moldes en memoria.
+  template-grpc:
+    build:
+      context: ../TemplateService.gRPC
+    image: ecommerce-grpc/template-grpc:c3-solucion
+    container_name: c3sol-template-grpc
+    ports:
+      - "7004:7004"
+
+  # Proyecto final (R2): libro de auditoría de cada envío. Registros en memoria, idempotente por event_id.
+  audit-grpc:
+    build:
+      context: ../AuditService.gRPC
+    image: ecommerce-grpc/audit-grpc:c3-solucion
+    container_name: c3sol-audit-grpc
+    ports:
+      - "7005:7005"
+
+  # Clase 3: consume pedidos-notificar y «envía» la notificación de cada pedido.
+  # Proyecto final (R3 y R4): consume notificaciones-enviar, envía por EMAIL y SMS (simulados) y registra en Auditoría.
   notification-service:
     build:
       context: ../NotificationService
@@ -162,11 +183,14 @@ services:
     container_name: c3sol-notification
     environment:
       - AWS__ServiceURL=http://localstack:4566
+      - GrpcServicios__Auditoria=http://audit-grpc:7005
     ports:
       - "5003:5003"
     depends_on:
       localstack:
         condition: service_healthy
+      audit-grpc:
+        condition: service_started
 
   # Nuevo en la Clase 2: la única puerta de entrada para los clientes REST.
   gateway:
@@ -179,12 +203,21 @@ services:
       - GrpcServicios__Productos=http://product-grpc:7001
       - GrpcServicios__Usuarios=http://user-grpc:7002
       - GrpcServicios__Pedidos=http://order-grpc:7003
+      - GrpcServicios__Plantillas=http://template-grpc:7004
+      - AWS__ServiceURL=http://localstack:4566
     ports:
       - "5000:5000"
     depends_on:
-      - product-grpc
-      - user-grpc
-      - order-grpc
+      product-grpc:
+        condition: service_started
+      user-grpc:
+        condition: service_started
+      order-grpc:
+        condition: service_started
+      template-grpc:
+        condition: service_started
+      localstack:
+        condition: service_healthy
 
 volumes:
   sqlserver-data:

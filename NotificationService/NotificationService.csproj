@@ -8,7 +8,15 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- El consumidor es CLIENTE de Auditoría: copia de su contrato -->
+    <Protobuf Include="Protos\auditoria.proto" GrpcServices="Client" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="AWSSDK.SQS" Version="4.0.100.25" />
+    <PackageReference Include="Google.Protobuf" Version="3.36.1" />
+    <PackageReference Include="Grpc.Net.ClientFactory" Version="2.84.0" />
+    <PackageReference Include="Grpc.Tools" Version="2.84.0" PrivateAssets="All" />
     <PackageReference Include="Serilog.AspNetCore" Version="9.0.0" />
   </ItemGroup>
 

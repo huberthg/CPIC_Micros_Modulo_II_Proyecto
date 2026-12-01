@@ -11,13 +11,15 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- El gateway es CLIENTE de los tres servicios gRPC: copia de sus contratos -->
+    <!-- El gateway es CLIENTE de los servicios gRPC: copia de sus contratos -->
     <Protobuf Include="Protos\product.proto" GrpcServices="Client" />
     <Protobuf Include="Protos\user.proto" GrpcServices="Client" />
     <Protobuf Include="Protos\order.proto" GrpcServices="Client" />
+    <Protobuf Include="Protos\plantillas.proto" GrpcServices="Client" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="AWSSDK.SQS" Version="4.0.100.25" />
     <PackageReference Include="Google.Protobuf" Version="3.36.1" />
     <PackageReference Include="Grpc.Net.ClientFactory" Version="2.84.0" />
     <PackageReference Include="Grpc.Tools" Version="2.84.0" PrivateAssets="All" />

@@ -1,13 +1,19 @@
 // ApiGateway.BFF · puerto 5000 · REST público afuera, gRPC adentro.
 //   Afuera: el navegador, Postman y Swagger hablan JSON por HTTP/1.1.
-//   Adentro: el gateway habla gRPC (HTTP/2) con Productos (7001), Usuarios (7002) y Pedidos (7003).
+//   Adentro: el gateway habla gRPC (HTTP/2) con Productos (7001), Usuarios (7002), Pedidos (7003) y Plantillas (7004).
+//   Además deja las notificaciones en la cola SQS «notificaciones-enviar» (R1).
 using System.Text;
 using System.Threading.RateLimiting;
+using Amazon.Runtime;
+using Amazon.SQS;
 using ApiGateway.BFF.Errores;
+using ApiGateway.BFF.Mensajeria;
 using ApiGateway.BFF.Metricas;
+using ApiGateway.BFF.Notificaciones;
 using ApiGateway.BFF.Seguridad;
 using ECommerceGRPC.Orders;
 using ECommerceGRPC.Products;
+using ECommerceGRPC.Templates;
 using ECommerceGRPC.Users;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
@@ -53,6 +59,27 @@ builder.Services.AddGrpcClient<OrderService.OrderServiceClient>(o =>
     .AddInterceptor<PropagarIdentidadInterceptor>()
     .AddInterceptor<MetricasGrpcInterceptor>();
 
+builder.Services.AddGrpcClient<TemplateService.TemplateServiceClient>(o =>
+        o.Address = new Uri(config["GrpcServicios:Plantillas"]!))
+    .AddInterceptor<PropagarIdentidadInterceptor>()
+    .AddInterceptor<MetricasGrpcInterceptor>();
+
+// ── Notificaciones (proyecto final): validar, armar el texto y dejar el envío en SQS ──
+// Cliente de SQS apuntando a LocalStack. Con AWS real se quita ServiceURL y se usan credenciales reales.
+builder.Services.AddSingleton<IAmazonSQS>(_ =>
+    new AmazonSQSClient(
+        new BasicAWSCredentials("test", "test"),
+        new AmazonSQSConfig
+        {
+            ServiceURL = config["AWS:ServiceURL"],          // http://localstack:4566
+            AuthenticationRegion = config["AWS:Region"],     // us-east-1
+        }));
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IPublicadorNotificaciones, PublicadorNotificacionesSqs>();
+builder.Services.AddScoped<IDirectorioUsuarios, DirectorioUsuariosGrpc>();
+builder.Services.AddScoped<IPlantillasMensajes, PlantillasMensajesGrpc>();
+builder.Services.AddScoped<ServicioNotificaciones>();
+
 // ── JWT propio: el gateway emite el token y lo valida ─────────────────────
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -96,6 +123,12 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("pedidos", http => RateLimitPartition.GetFixedWindowLimiter(
         http.User.Identity?.Name ?? "anonimo",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
+
+    // Notificaciones: 600 por minuto por usuario. R3 pide que cien solicitudes seguidas se acepten,
+    // así que el límite tiene que dejar pasar esa ráfaga y aun así frenar un abuso.
+    o.AddPolicy("notificaciones", http => RateLimitPartition.GetFixedWindowLimiter(
+        http.User.Identity?.Name ?? "anonimo",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 600, Window = TimeSpan.FromMinutes(1) }));
 
     // Inicio de sesión: 10 intentos por minuto por IP (frena a quien adivina claves).
     o.AddPolicy("login", http => RateLimitPartition.GetFixedWindowLimiter(
