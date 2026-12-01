@@ -1,0 +1,109 @@
+# R6 · Pipeline de GitHub Actions: compila, prueba y publica la imagen de los servicios.
+#
+#   compilar-y-probar ──(solo en push, y si todo pasó)──> publicar-imagen (una imagen por servicio, en ghcr.io)
+#
+# Las imágenes quedan en GitHub Container Registry (pestaña «Packages» del perfil o del repositorio),
+# etiquetadas con el commit y con el nombre de la rama.
+name: CI
+
+on:
+  push:
+    branches: [main, avance2]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Si llega un push nuevo a la misma rama, se cancela la ejecución anterior que seguía corriendo.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  compilar-y-probar:
+    name: Compilar y probar
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Instalar .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restaurar paquetes
+        run: dotnet restore ECommerceGRPC.slnx
+
+      - name: Compilar toda la solución
+        run: dotnet build ECommerceGRPC.slnx --configuration Release --no-restore
+
+      - name: Ejecutar las pruebas
+        run: >
+          dotnet test Notificaciones.Tests/Notificaciones.Tests.csproj
+          --configuration Release --no-build
+          --logger "trx;LogFileName=resultado-pruebas.trx"
+          --results-directory TestResults
+
+      - name: Guardar el resultado de las pruebas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultado-pruebas
+          path: TestResults/*.trx
+
+  publicar-imagen:
+    name: Publicar imagen (${{ matrix.servicio }})
+    needs: compilar-y-probar
+    # Las pull requests solo compilan y prueban: no publican nada.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { servicio: api-gateway, carpeta: ApiGateway.BFF }
+          - { servicio: template-grpc, carpeta: TemplateService.gRPC }
+          - { servicio: audit-grpc, carpeta: AuditService.gRPC }
+          - { servicio: notification-service, carpeta: NotificationService }
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      # Los nombres de imagen en ghcr.io van en minúsculas.
+      - name: Calcular el nombre de la imagen
+        run: echo "IMAGEN=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/notificaciones-${{ matrix.servicio }}" >> "$GITHUB_ENV"
+
+      - name: Preparar Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Iniciar sesión en ghcr.io
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Definir etiquetas
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGEN }}
+          tags: |
+            type=sha
+            type=ref,event=branch
+
+      - name: Construir y publicar la imagen
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.carpeta }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.servicio }}
+          cache-to: type=gha,scope=${{ matrix.servicio }},mode=max
