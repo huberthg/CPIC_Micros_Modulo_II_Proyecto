@@ -19,12 +19,14 @@ using NotificationService.Canales;
 using NotificationService.Mensajeria;
 using NotificationService.Metricas;
 using NotificationService.Notificaciones;
+using NotificationService.Resiliencia;
 using Serilog;
 
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
     .MinimumLevel.Override("Microsoft", Serilog.Events.LogEventLevel.Warning)
     .MinimumLevel.Override("System.Net.Http", Serilog.Events.LogEventLevel.Warning)
+    .MinimumLevel.Override("Polly", Serilog.Events.LogEventLevel.Warning)
     .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj}{NewLine}{Exception}")
     .CreateLogger();
 
@@ -48,7 +50,8 @@ builder.Services.AddHostedService<ConsumidorPedidos>();
 
 // ── Proyecto final: notificaciones por EMAIL y SMS con registro en Auditoría ──
 builder.Services.AddGrpcClient<AuditService.AuditServiceClient>(o =>
-    o.Address = new Uri(config["GrpcServicios:Auditoria"]!));
+    o.Address = new Uri(config["GrpcServicios:Auditoria"]!))
+    .AgregarResiliencia(config, "RecordDelivery");   // idempotente por event_id
 builder.Services.AddSingleton<IAuditoriaEnvios, AuditoriaEnviosGrpc>();
 builder.Services.AddSingleton<RegistroEnvios>();
 builder.Services.AddSingleton<ICanalEnvio>(sp => new CanalSimulado(
