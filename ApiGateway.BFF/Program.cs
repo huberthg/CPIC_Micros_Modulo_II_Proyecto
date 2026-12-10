@@ -10,6 +10,7 @@ using ApiGateway.BFF.Errores;
 using ApiGateway.BFF.Mensajeria;
 using ApiGateway.BFF.Metricas;
 using ApiGateway.BFF.Notificaciones;
+using ApiGateway.BFF.Resiliencia;
 using ApiGateway.BFF.Seguridad;
 using ECommerceGRPC.Orders;
 using ECommerceGRPC.Products;
@@ -25,6 +26,7 @@ Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
     .MinimumLevel.Override("Microsoft", Serilog.Events.LogEventLevel.Warning)
     .MinimumLevel.Override("System.Net.Http", Serilog.Events.LogEventLevel.Warning)
+    .MinimumLevel.Override("Polly", Serilog.Events.LogEventLevel.Warning)
     .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj}{NewLine}{Exception}")
     .CreateLogger();
 
@@ -44,23 +46,28 @@ builder.Services.AddSingleton<MetricasGrpcInterceptor>();
 builder.Services.AddSingleton<PropagarIdentidadInterceptor>();
 
 // ── Clientes gRPC: el gateway llama a los servicios de adentro ────────────
+// R5: cada cliente lleva reintentos, circuit breaker y timeout. Se indican los métodos que son seguros de repetir.
 builder.Services.AddGrpcClient<ProductService.ProductServiceClient>(o =>
         o.Address = new Uri(config["GrpcServicios:Productos"]!))
+    .AgregarResiliencia(config, "GetProduct", "ListProducts")
     .AddInterceptor<PropagarIdentidadInterceptor>()
     .AddInterceptor<MetricasGrpcInterceptor>();
 
 builder.Services.AddGrpcClient<UserService.UserServiceClient>(o =>
         o.Address = new Uri(config["GrpcServicios:Usuarios"]!))
+    .AgregarResiliencia(config, "GetUser", "ListUsers")
     .AddInterceptor<PropagarIdentidadInterceptor>()
     .AddInterceptor<MetricasGrpcInterceptor>();
 
 builder.Services.AddGrpcClient<OrderService.OrderServiceClient>(o =>
         o.Address = new Uri(config["GrpcServicios:Pedidos"]!))
+    .AgregarResiliencia(config, "ValidateOrder")
     .AddInterceptor<PropagarIdentidadInterceptor>()
     .AddInterceptor<MetricasGrpcInterceptor>();
 
 builder.Services.AddGrpcClient<TemplateService.TemplateServiceClient>(o =>
         o.Address = new Uri(config["GrpcServicios:Plantillas"]!))
+    .AgregarResiliencia(config, "RenderTemplate")
     .AddInterceptor<PropagarIdentidadInterceptor>()
     .AddInterceptor<MetricasGrpcInterceptor>();
 

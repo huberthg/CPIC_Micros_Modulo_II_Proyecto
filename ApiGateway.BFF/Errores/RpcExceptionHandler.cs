@@ -30,7 +30,7 @@ public class RpcExceptionHandler(ILogger<RpcExceptionHandler> log) : IExceptionH
         await http.Response.WriteAsJsonAsync(new ProblemDetails
         {
             Status = status,
-            Title = status == 503 ? "Un servicio interno no responde." : "La solicitud no se pudo completar.",
+            Title = status is 503 or 504 ? "Un servicio interno no responde." : "La solicitud no se pudo completar.",
             Detail = rpc.Status.Detail,
             Extensions = { ["codigoGrpc"] = rpc.StatusCode.ToString() },
         }, ct);

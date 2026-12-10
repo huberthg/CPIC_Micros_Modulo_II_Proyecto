@@ -16,6 +16,13 @@ public class ConsumidorNotificaciones(
 {
     private const int PausaTrasErrorMs = 5000;
 
+    // El mensaje recibido queda oculto este tiempo. Cubre los reintentos hacia Auditoría y, si está caída,
+    // separa las 3 entregas: con los 5 s de la cola se agotaban en unos 15 s y el envío terminaba sin auditar.
+    private const int SegundosOcultoAlRecibir = 30;
+
+    // Si el que falla es el canal (R4), se vuelve a intentar pronto.
+    private const int SegundosAntesDeReintentarCanal = 5;
+
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         string url = await EsperarCola(config["Mensajeria:ColaEnviar"]!, ct);
@@ -45,6 +52,7 @@ public class ConsumidorNotificaciones(
             QueueUrl = url,
             MaxNumberOfMessages = 10,
             WaitTimeSeconds = 20,
+            VisibilityTimeout = SegundosOcultoAlRecibir,
             MessageSystemAttributeNames = ["ApproximateReceiveCount"],
         }, ct);
         return respuesta.Messages ?? [];
@@ -59,6 +67,8 @@ public class ConsumidorNotificaciones(
         {
             if (await procesador.ProcesarAsync(mensaje.Body, intento, ct))
                 await sqs.DeleteMessageAsync(url, mensaje.ReceiptHandle, ct);
+            else
+                await sqs.ChangeMessageVisibilityAsync(url, mensaje.ReceiptHandle, SegundosAntesDeReintentarCanal, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
