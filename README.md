@@ -1,176 +1,178 @@
-# ECommerceGRPC · Tarea 1 · Arquitectura híbrida REST/gRPC con JWT
+# Sistema de Notificaciones Inteligente
 
-El gateway **ApiGateway.BFF** expone REST hacia afuera y habla gRPC hacia adentro. Esta tarea le agrega tres endpoints que responden desde dos servicios gRPC que ya existían (Productos y Usuarios), sin tocar ningún `.proto` ni ningún servicio gRPC.
+Proyecto final de Microservicios II. El servicio recibe solicitudes de notificación por REST y las envía de forma asíncrona, sin perder ninguna: por ejemplo, «avisar al usuario 2, por correo, que su pedido 1001 salió».
 
 ## Integrantes
 
-| # | Nombre | Carné |
-|---|--------|-------|
-| 1 | _(completar)_ | _(completar)_ |
+- William Vargas Morales
+- Minor Quesada Grosso
+- Hubert Hernandez Gutierrez
 
 ## Diagrama
 
 ```mermaid
 flowchart LR
-    C["Cliente REST<br/>Swagger · Postman · navegador"] -- "HTTP/1.1 · JSON · JWT" --> G["ApiGateway.BFF :5000<br/>JWT · roles · rate limiting<br/>DTO ⇄ Mapeos.cs"]
-    G -- "gRPC · HTTP/2" --> P["ProductService.gRPC :7001<br/>CreateProduct"]
-    G -- "gRPC · HTTP/2" --> U["UserService.gRPC :7002<br/>CreateUser · ListUsers (streaming)"]
-    G -- "gRPC · HTTP/2" --> O["OrderService.gRPC :7003<br/>ValidateOrder"]
-    O --> U
-    O --> P
-    P --> DB1[("CatalogDB")]
-    U --> DB2[("UserDB")]
+    C["Cliente REST<br/>Swagger · Postman"] -- "REST · JWT" --> G["ApiGateway.BFF :5000"]
+    G -- "gRPC: ¿existe y está activo?" --> U["UserService.gRPC :7002"]
+    G -- "gRPC: texto del mensaje" --> T["TemplateService.gRPC :7004"]
+    G -- "publica" --> Q[("SQS<br/>notificaciones-enviar")]
+    Q --> N["NotificationService :5003<br/>EMAIL · SMS simulados"]
+    Q -- "3 fallos" --> D[("DLQ<br/>notificaciones-enviar-dlq")]
+    N -- "gRPC: registra cada envío" --> A["AuditService.gRPC :7005"]
 ```
+
+El gateway responde `202` en cuanto el mensaje queda en la cola; no espera el envío.
 
 ## Cómo levantar el sistema
 
-Requisitos: Docker Desktop y, para correr la colección desde consola, Node.js (opcional).
+Requisito: Docker Desktop.
 
 ```bash
 cd Infrastructure
-docker compose up -d --build     # siempre con --build
-docker compose ps                # deben aparecer los siete servicios
+docker compose up -d --build
+docker compose ps
 ```
 
-| Servicio | Puerto en la máquina |
-|----------|----------------------|
-| Gateway REST + Swagger | `http://localhost:5000/swagger` |
-| Productos gRPC | 7001 |
-| Usuarios gRPC | 7002 |
-| Pedidos gRPC | 7003 |
-| Catálogo REST (Nivel 1) | 5001 |
-| Usuarios REST (Nivel 1) | 5002 |
-| SQL Server | 1434 |
+| Servicio | Dirección en su máquina |
+|----------|-------------------------|
+| Gateway REST y Swagger | `http://localhost:5000/swagger` |
+| NotificationService (envíos y métricas) | `http://localhost:5003` |
+| Usuarios gRPC | `localhost:7002` |
+| Plantillas gRPC | `localhost:7004` |
+| Auditoría gRPC | `localhost:7005` |
+| LocalStack (SQS) | `http://localhost:4566` |
 
-Para apagar: `docker compose down`.
+El kit del curso levanta además Productos (7001), Pedidos (7003), Catálogo REST (5001), Usuarios REST (5002) y SQL Server (1434). Para apagar: `docker compose down`.
 
 ## Usuarios de prueba
 
 | Correo | Clave | Rol |
 |--------|-------|-----|
-| `admin@example.com` | `Admin2026!` | Admin |
-| `user@example.com` | `Cliente2026!` | Cliente |
+| `user@example.com` (usuario 2) | `Cliente2026!` | Cliente |
+| `admin@example.com` (usuario 1) | `Admin2026!` | Admin |
 
-Se obtiene el token con `POST /api/auth/login` y se envía como `Authorization: Bearer <token>`. En Swagger se pega solo el token en el botón **Authorize**.
+## Endpoints
 
-## Los tres endpoints
+En Swagger se pega solo el token en el botón **Authorize**.
 
-| # | Endpoint | Llama a (gRPC) | Quién puede | Respuestas | Rate limiting |
-|---|----------|----------------|-------------|------------|---------------|
-| 1 | `POST /api/v1/productos` | `ProductService.CreateProduct` | Rol Admin | 201 · 400 · 401 · 403 · 409 · 429 | `escrituras`: 3 cada 30 s por usuario |
-| 2 | `POST /api/v1/usuarios/registro` | `UserService.CreateUser` | Cualquiera, sin token | 201 · 400 · 409 · 429 | `login`: 10 por minuto por IP |
-| 3 | `GET /api/v1/usuarios` | `UserService.ListUsers` (server streaming) | Rol Admin | 200 · 401 · 403 · 429 | `lecturas`: 10 cada 10 s por IP |
-
-Los códigos de error los traduce `RpcExceptionHandler`: `InvalidArgument` → 400, `AlreadyExists` → 409, `Unavailable` → 503. Cuando se excede una política responde 429 con el encabezado `Retry-After`.
-
-### 1. Crear producto (Admin)
+### Iniciar sesión
 
 ```http
-POST /api/v1/productos
-Authorization: Bearer <token de Admin>
+POST http://localhost:5000/api/auth/login
 Content-Type: application/json
 
-{
-  "nombre": "Mouse Swagger 01",
-  "descripcion": "Creado desde Swagger UI",
-  "precio": 25.5,
-  "stock": 40,
-  "categoria": "Perifericos"
-}
+{ "email": "user@example.com", "clave": "Cliente2026!" }
 ```
 
-```http
-HTTP/1.1 201 Created
-Location: http://localhost:5000/api/v1/productos/5
+Responde `200` con `token`, `expiraEn` y `rol`.
 
-{
-  "id": 5,
-  "nombre": "Mouse Swagger 01",
-  "descripcion": "Creado desde Swagger UI",
-  "precio": 25.5,
-  "categoria": "Perifericos",
-  "stock": 40,
-  "disponible": true
-}
-```
-
-Errores: `400` (precio ≤ 0, falta nombre o categoría), `401` (sin token), `403` (token de Cliente), `409` (ya existe un producto con ese nombre).
-
-### 2. Registrar usuario (sin token)
+### Solicitar una notificación
 
 ```http
-POST /api/v1/usuarios/registro
+POST http://localhost:5000/api/v1/notificaciones
+Authorization: Bearer <token>
 Content-Type: application/json
 
-{
-  "email": "maria.swagger@example.com",
-  "nombre": "Maria",
-  "apellido": "Lopez",
-  "clave": "Clave2026!"
-}
+{ "usuarioId": 2, "tipo": "ORDER_SHIPPED", "canal": "EMAIL", "parametros": { "order_id": "1001" } }
 ```
 
 ```http
-HTTP/1.1 201 Created
-Location: http://localhost:5000/api/v1/usuarios/4
+HTTP/1.1 202 Accepted
 
-{
-  "id": 4,
-  "email": "maria.swagger@example.com",
-  "nombreCompleto": "Maria Lopez",
-  "activo": true,
-  "creadoEl": "2026-11-13T06:23:25.1339151Z"
-}
+{ "id": "3a0053c8-29bd-495f-9fba-1f61cc583244", "estado": "ACEPTADA" }
 ```
 
-Errores: `400` (clave de menos de 8 caracteres o datos vacíos), `409` (correo ya registrado). La clave nunca se devuelve; el servicio gRPC guarda solo su hash BCrypt.
+- `tipo`: `ORDER_SHIPPED` u `ORDER_CANCELLED`. Ambos necesitan el parámetro `order_id`; `name` sale del usuario.
+- `canal`: `EMAIL` o `SMS`.
 
-### 3. Listar usuarios (Admin)
+| Respuesta | Cuándo |
+|-----------|--------|
+| `400` | Datos inválidos, falta un parámetro o no hay plantilla para el tipo |
+| `401` | Sin token |
+| `404` | El destinatario no existe |
+| `409` | El destinatario está inactivo |
+| `429` | Más de 600 solicitudes por minuto del mismo usuario |
+| `503` / `504` | Un servicio interno no responde (ver [Resiliencia](#resiliencia)) |
+
+### Consultar envíos y métricas
+
+| Endpoint (puerto 5003) | Devuelve |
+|------------------------|----------|
+| `GET /envios` | Lo que ya salió por EMAIL y SMS |
+| `GET /metricas/notificaciones` | Enviadas, fallidas, reintentos y duplicadas; latencia (promedio, P50, P95, máximo) por tipo; tasa de éxito por canal |
+| `POST /metricas/notificaciones/reiniciar` | Pone las métricas en cero |
+| `POST /simulacion/canal-caido?canal=SMS&activo=true` | Hace fallar un canal, para probar los reintentos y la DLQ |
 
 ```http
-GET /api/v1/usuarios
-Authorization: Bearer <token de Admin>
+GET http://localhost:5003/metricas/notificaciones
 ```
 
-```http
-HTTP/1.1 200 OK
+El gateway publica además sus métricas REST y gRPC en `GET http://localhost:5000/metricas/protocolos`.
 
-[
-  { "id": 1, "email": "admin@example.com", "nombreCompleto": "Admin System", "activo": true, "creadoEl": "2026-09-14T00:00:00Z" },
-  { "id": 2, "email": "user@example.com",  "nombreCompleto": "John Doe",     "activo": true, "creadoEl": "2026-09-14T00:00:00Z" }
-]
-```
+El gateway conserva los endpoints de productos, usuarios y pedidos del código base; se ven en Swagger.
 
-Por dentro `ListUsers` es server streaming: el gateway junta los mensajes y devuelve una lista JSON. Errores: `401` (sin token), `403` (token de Cliente).
+## Contratos gRPC
 
-## Estructura del código
+| Contrato | Servicio |
+|----------|----------|
+| [`user.proto`](UserService.gRPC/Protos/user.proto) | Usuarios (del curso) |
+| [`plantillas.proto`](TemplateService.gRPC/Protos/plantillas.proto) | Plantillas |
+| [`auditoria.proto`](AuditService.gRPC/Protos/auditoria.proto) | Auditoría |
 
-| Pieza | Ubicación |
-|-------|-----------|
-| DTO de solicitud (`CrearProductoDto`, `RegistroDto`) | `ApiGateway.BFF/Modelos/Dtos.cs` |
-| Transformaciones DTO → mensaje gRPC (`decimal` → `double`) | `ApiGateway.BFF/Modelos/Mapeos.cs` |
-| Endpoints de productos | `ApiGateway.BFF/Controllers/ProductosController.cs` |
-| Endpoints de usuarios | `ApiGateway.BFF/Controllers/UsuariosController.cs` |
-| Clientes gRPC por inyección de dependencias, rate limiting, JWT | `ApiGateway.BFF/Program.cs` |
-| Traducción de errores gRPC → HTTP | `ApiGateway.BFF/Errores/RpcExceptionHandler.cs` |
+## DLQ e idempotencia
 
-Ningún controlador arma un mensaje gRPC a mano: todo pasa por `Mapeos`.
+- La cola `notificaciones-enviar` tiene `maxReceiveCount = 3`. Si el canal falla las tres veces, el envío se audita como fallido y SQS mueve el mensaje a `notificaciones-enviar-dlq`.
+- Cada solicitud lleva un id de evento. Un mensaje repetido se borra sin enviarse; Auditoría también es idempotente por ese id.
 
-## Pruebas con Postman
+Las carpetas 3 y 4 de la colección de Postman demuestran ambos casos.
 
-Importar `Postman/ECommerceGRPC_Clase2.postman_collection.json` y ejecutar **Run collection** con la variable `baseUrl = http://localhost:5000`. La carpeta **6 · Tarea 1** tiene una prueba por cada respuesta de la tabla. Antes de la cuarta escritura espera 31 s (`setTimeout(() => {}, 31000)`) para respetar la política `escrituras`.
+## Resiliencia
 
-Desde consola:
+Todas las llamadas gRPC tienen timeout por intento, reintentos con backoff exponencial y circuit breaker. Los valores se ajustan en la sección `Resiliencia` de `appsettings.json`. Las operaciones que escriben datos solo se reintentan si no hubo conexión.
+
+Para verlo, con el sistema arriba y desde `Infrastructure`:
 
 ```bash
-npx newman run Postman/ECommerceGRPC_Clase2.postman_collection.json
+docker compose stop template-grpc
+# POST /api/v1/notificaciones: la primera solicitud tarda unos 7 s (504);
+# con el circuito ya abierto responde 503 en milisegundos.
+docker compose logs gateway
+docker compose start template-grpc
+# Pasados 15 s el circuito deja pasar una llamada de prueba y se cierra.
 ```
 
-## Resiliencia: servicio interno caído
+## Pruebas
+
+### Colección de Postman
+
+Importar [`Postman/Notificaciones.postman_collection.json`](Postman/Notificaciones.postman_collection.json) y usar **Run collection** (completa y en orden). Desde consola, con Node.js:
 
 ```bash
-docker compose stop order-grpc     # apagar Pedidos
-# POST /api/v1/pedidos/validar  → 503 "Un servicio interno no responde."
-# El resto de los endpoints sigue respondiendo con normalidad.
-docker compose start order-grpc    # volver a encenderlo
+npx newman run Postman/Notificaciones.postman_collection.json
 ```
+
+### Pruebas automáticas
+
+Con el SDK de .NET 10:
+
+```bash
+dotnet test Notificaciones.Tests/Notificaciones.Tests.csproj
+```
+
+### Carga
+
+Con PowerShell 7 y el sistema arriba, envía 100 solicitudes seguidas y muestra las métricas:
+
+```powershell
+./Probar-Carga.ps1
+```
+
+## Pipeline
+
+[GitHub Actions](.github/workflows/ci.yml) compila la solución y ejecuta las pruebas. En `main` publica además en `ghcr.io/huberthg` las imágenes `notificaciones-api-gateway`, `notificaciones-template-grpc`, `notificaciones-audit-grpc` y `notificaciones-notification-service`.
+
+## Límites conocidos
+
+- Plantillas, auditoría, control de duplicados y métricas viven en memoria: se pierden al reiniciar el servicio.
+- Los canales EMAIL y SMS son simulados.
+- La DLQ de notificaciones no tiene reproceso automático.

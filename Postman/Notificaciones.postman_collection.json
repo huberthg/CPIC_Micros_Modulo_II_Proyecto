@@ -1,0 +1,1339 @@
+{
+  "info": {
+    "name": "Proyecto final · Sistema de Notificaciones Inteligente",
+    "description": "Ejecutar completa y en orden (Run collection) con el sistema levantado: cd Infrastructure && docker compose up -d --build. Las carpetas 3 y 4 esperan al consumidor, por eso la corrida tarda cerca de medio minuto.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000"
+    },
+    {
+      "key": "notificacionesUrl",
+      "value": "http://localhost:5003"
+    },
+    {
+      "key": "sqsUrl",
+      "value": "http://localhost:4566"
+    },
+    {
+      "key": "tokenCliente",
+      "value": ""
+    },
+    {
+      "key": "tokenAdmin",
+      "value": ""
+    },
+    {
+      "key": "idEmail",
+      "value": ""
+    },
+    {
+      "key": "idSms",
+      "value": ""
+    },
+    {
+      "key": "idFallido",
+      "value": ""
+    },
+    {
+      "key": "idDuplicado",
+      "value": ""
+    },
+    {
+      "key": "mensajeDuplicado",
+      "value": ""
+    },
+    {
+      "key": "dlqAntes",
+      "value": ""
+    },
+    {
+      "key": "intentos",
+      "value": "0"
+    }
+  ],
+  "item": [
+    {
+      "name": "0 · Preparación e inicio de sesión",
+      "item": [
+        {
+          "name": "Gateway arriba",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NotificationService arriba",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{notificacionesUrl}}/health",
+              "host": [
+                "{{notificacionesUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Encender canal EMAIL",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{notificacionesUrl}}/simulacion/canal-caido?canal=EMAIL&activo=false",
+              "host": [
+                "{{notificacionesUrl}}"
+              ],
+              "path": [
+                "simulacion",
+                "canal-caido"
+              ],
+              "query": [
+                {
+                  "key": "canal",
+                  "value": "EMAIL"
+                },
+                {
+                  "key": "activo",
+                  "value": "false"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Encender canal SMS",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{notificacionesUrl}}/simulacion/canal-caido?canal=SMS&activo=false",
+              "host": [
+                "{{notificacionesUrl}}"
+              ],
+              "path": [
+                "simulacion",
+                "canal-caido"
+              ],
+              "query": [
+                {
+                  "key": "canal",
+                  "value": "SMS"
+                },
+                {
+                  "key": "activo",
+                  "value": "false"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reiniciar métricas",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{notificacionesUrl}}/metricas/notificaciones/reiniciar",
+              "host": [
+                "{{notificacionesUrl}}"
+              ],
+              "path": [
+                "metricas",
+                "notificaciones",
+                "reiniciar"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204\", () => pm.response.to.have.status(204));",
+                  "pm.collectionVariables.set(\"intentos\", 0);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login Cliente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"user@example.com\",\n  \"clave\": \"Cliente2026!\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"rol Cliente\", () => pm.expect(j.rol).to.eql(\"Cliente\"));",
+                  "pm.collectionVariables.set(\"tokenCliente\", j.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login Admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@example.com\",\n  \"clave\": \"Admin2026!\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"rol Admin\", () => pm.expect(j.rol).to.eql(\"Admin\"));",
+                  "pm.collectionVariables.set(\"tokenAdmin\", j.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login con clave incorrecta",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"user@example.com\",\n  \"clave\": \"incorrecta\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1 · R1 · Solicitar notificaciones",
+      "item": [
+        {
+          "name": "202 · Pedido enviado por EMAIL",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notificaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notificaciones"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenCliente}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usuarioId\": 2,\n  \"tipo\": \"ORDER_SHIPPED\",\n  \"canal\": \"EMAIL\",\n  \"parametros\": {\n    \"order_id\": \"1001\"\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"202\", () => pm.response.to.have.status(202));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"trae id y estado ACEPTADA\", () => { pm.expect(j.id).to.be.a(\"string\"); pm.expect(j.estado).to.eql(\"ACEPTADA\"); });",
+                  "pm.collectionVariables.set(\"idEmail\", j.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "202 · Pedido cancelado por SMS",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notificaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notificaciones"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenCliente}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usuarioId\": 2,\n  \"tipo\": \"ORDER_CANCELLED\",\n  \"canal\": \"SMS\",\n  \"parametros\": {\n    \"order_id\": \"1002\"\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"202\", () => pm.response.to.have.status(202));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"trae id y estado ACEPTADA\", () => { pm.expect(j.id).to.be.a(\"string\"); pm.expect(j.estado).to.eql(\"ACEPTADA\"); });",
+                  "pm.collectionVariables.set(\"idSms\", j.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "401 · Sin token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notificaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notificaciones"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usuarioId\": 2,\n  \"tipo\": \"ORDER_SHIPPED\",\n  \"canal\": \"EMAIL\",\n  \"parametros\": {\n    \"order_id\": \"1001\"\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 · Canal no válido",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notificaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notificaciones"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenCliente}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usuarioId\": 2,\n  \"tipo\": \"ORDER_SHIPPED\",\n  \"canal\": \"PUSH\",\n  \"parametros\": {\n    \"order_id\": \"1001\"\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 · usuarioId no válido",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notificaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notificaciones"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenCliente}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usuarioId\": 0,\n  \"tipo\": \"ORDER_SHIPPED\",\n  \"canal\": \"EMAIL\",\n  \"parametros\": {\n    \"order_id\": \"1001\"\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 · Falta un parámetro de la plantilla",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notificaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notificaciones"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenCliente}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usuarioId\": 2,\n  \"tipo\": \"ORDER_SHIPPED\",\n  \"canal\": \"EMAIL\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 · Tipo sin plantilla",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notificaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notificaciones"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenCliente}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usuarioId\": 2,\n  \"tipo\": \"NO_EXISTE\",\n  \"canal\": \"EMAIL\",\n  \"parametros\": {\n    \"order_id\": \"1001\"\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 · Destinatario inexistente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notificaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notificaciones"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenCliente}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usuarioId\": 9999,\n  \"tipo\": \"ORDER_SHIPPED\",\n  \"canal\": \"EMAIL\",\n  \"parametros\": {\n    \"order_id\": \"1001\"\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2 · R2 y R3 · Envío asíncrono",
+      "item": [
+        {
+          "name": "Las dos notificaciones salieron",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{notificacionesUrl}}/envios",
+              "host": [
+                "{{notificacionesUrl}}"
+              ],
+              "path": [
+                "envios"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 2000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const envios = pm.response.json();",
+                  "const buscar = variable => envios.find(e => e.eventId === pm.collectionVariables.get(variable));",
+                  "const correo = buscar(\"idEmail\");",
+                  "const sms = buscar(\"idSms\");",
+                  "const listo = Boolean(correo && sms);",
+                  "const intentos = Number(pm.collectionVariables.get(\"intentos\") || 0) + 1;",
+                  "if (!listo && intentos < 20) {",
+                  "    pm.collectionVariables.set(\"intentos\", intentos);",
+                  "    pm.execution.setNextRequest(pm.info.requestId);",
+                  "} else {",
+                  "    pm.collectionVariables.set(\"intentos\", 0);",
+                  "    pm.test(\"EMAIL enviado con el texto de la plantilla\", () => pm.expect(correo.cuerpo).to.include(\"1001\"));",
+                  "    pm.test(\"SMS enviado con el texto de la plantilla\", () => pm.expect(sms.cuerpo).to.include(\"1002\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3 · R4 · Un duplicado no se envía dos veces",
+      "item": [
+        {
+          "name": "Publicar un evento en la cola",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.0"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AmazonSQS.SendMessage"
+              }
+            ],
+            "url": {
+              "raw": "{{sqsUrl}}/",
+              "host": [
+                "{{sqsUrl}}"
+              ],
+              "path": []
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"QueueUrl\": \"{{sqsUrl}}/000000000000/notificaciones-enviar\",\n  \"MessageBody\": {{mensajeDuplicado}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const eventId = pm.variables.replaceIn(\"dup-{{$guid}}\");",
+                  "pm.collectionVariables.set(\"idDuplicado\", eventId);",
+                  "const evento = {",
+                  "    EventId: eventId, UserId: 2, Email: \"user@example.com\", Type: \"ORDER_SHIPPED\", Channel: \"EMAIL\",",
+                  "    Subject: \"Prueba de duplicado\", Body: \"Pedido 1003 en camino\", CreatedAt: new Date().toISOString()",
+                  "};",
+                  "pm.collectionVariables.set(\"mensajeDuplicado\", JSON.stringify(JSON.stringify(evento)));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Publicar el mismo evento otra vez",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.0"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AmazonSQS.SendMessage"
+              }
+            ],
+            "url": {
+              "raw": "{{sqsUrl}}/",
+              "host": [
+                "{{sqsUrl}}"
+              ],
+              "path": []
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"QueueUrl\": \"{{sqsUrl}}/000000000000/notificaciones-enviar\",\n  \"MessageBody\": {{mensajeDuplicado}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Salió una sola vez",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{notificacionesUrl}}/metricas/notificaciones",
+              "host": [
+                "{{notificacionesUrl}}"
+              ],
+              "path": [
+                "metricas",
+                "notificaciones"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 2000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const m = pm.response.json();",
+                  "const listo = m.totales.duplicadas >= 1;",
+                  "const intentos = Number(pm.collectionVariables.get(\"intentos\") || 0) + 1;",
+                  "if (!listo && intentos < 20) {",
+                  "    pm.collectionVariables.set(\"intentos\", intentos);",
+                  "    pm.execution.setNextRequest(pm.info.requestId);",
+                  "} else {",
+                  "    pm.collectionVariables.set(\"intentos\", 0);",
+                  "    pm.test(\"el segundo se reconoció como duplicado\", () => pm.expect(m.totales.duplicadas).to.be.at.least(1));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "El canal lo registra una vez",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{notificacionesUrl}}/envios",
+              "host": [
+                "{{notificacionesUrl}}"
+              ],
+              "path": [
+                "envios"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const veces = pm.response.json().filter(e => e.eventId === pm.collectionVariables.get(\"idDuplicado\")).length;",
+                  "pm.test(\"enviado exactamente una vez\", () => pm.expect(veces).to.eql(1));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4 · R4 · Un envío que siempre falla termina en la DLQ",
+      "item": [
+        {
+          "name": "Mensajes en la DLQ antes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.0"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AmazonSQS.GetQueueAttributes"
+              }
+            ],
+            "url": {
+              "raw": "{{sqsUrl}}/",
+              "host": [
+                "{{sqsUrl}}"
+              ],
+              "path": []
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"QueueUrl\": \"{{sqsUrl}}/000000000000/notificaciones-enviar-dlq\",\n  \"AttributeNames\": [\n    \"ApproximateNumberOfMessages\"\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"dlqAntes\", pm.response.json().Attributes.ApproximateNumberOfMessages);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Apagar canal SMS",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{notificacionesUrl}}/simulacion/canal-caido?canal=SMS&activo=true",
+              "host": [
+                "{{notificacionesUrl}}"
+              ],
+              "path": [
+                "simulacion",
+                "canal-caido"
+              ],
+              "query": [
+                {
+                  "key": "canal",
+                  "value": "SMS"
+                },
+                {
+                  "key": "activo",
+                  "value": "true"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "202 · SMS con el canal caído",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notificaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notificaciones"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenCliente}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usuarioId\": 2,\n  \"tipo\": \"ORDER_SHIPPED\",\n  \"canal\": \"SMS\",\n  \"parametros\": {\n    \"order_id\": \"1004\"\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"202\", () => pm.response.to.have.status(202));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"trae id y estado ACEPTADA\", () => { pm.expect(j.id).to.be.a(\"string\"); pm.expect(j.estado).to.eql(\"ACEPTADA\"); });",
+                  "pm.collectionVariables.set(\"idFallido\", j.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Llega a la DLQ tras 3 intentos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.0"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AmazonSQS.GetQueueAttributes"
+              }
+            ],
+            "url": {
+              "raw": "{{sqsUrl}}/",
+              "host": [
+                "{{sqsUrl}}"
+              ],
+              "path": []
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"QueueUrl\": \"{{sqsUrl}}/000000000000/notificaciones-enviar-dlq\",\n  \"AttributeNames\": [\n    \"ApproximateNumberOfMessages\"\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 2000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const enDlq = Number(pm.response.json().Attributes.ApproximateNumberOfMessages);",
+                  "const antes = Number(pm.collectionVariables.get(\"dlqAntes\"));",
+                  "const listo = enDlq > antes;",
+                  "const intentos = Number(pm.collectionVariables.get(\"intentos\") || 0) + 1;",
+                  "if (!listo && intentos < 20) {",
+                  "    pm.collectionVariables.set(\"intentos\", intentos);",
+                  "    pm.execution.setNextRequest(pm.info.requestId);",
+                  "} else {",
+                  "    pm.collectionVariables.set(\"intentos\", 0);",
+                  "    pm.test(\"la DLQ tiene un mensaje más\", () => pm.expect(enDlq).to.be.above(antes));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quedó contada como fallida",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{notificacionesUrl}}/metricas/notificaciones",
+              "host": [
+                "{{notificacionesUrl}}"
+              ],
+              "path": [
+                "metricas",
+                "notificaciones"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const t = pm.response.json().totales;",
+                  "pm.test(\"1 fallida\", () => pm.expect(t.fallidas).to.eql(1));",
+                  "pm.test(\"2 reintentos antes de rendirse\", () => pm.expect(t.reintentos).to.eql(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Encender canal SMS",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{notificacionesUrl}}/simulacion/canal-caido?canal=SMS&activo=false",
+              "host": [
+                "{{notificacionesUrl}}"
+              ],
+              "path": [
+                "simulacion",
+                "canal-caido"
+              ],
+              "query": [
+                {
+                  "key": "canal",
+                  "value": "SMS"
+                },
+                {
+                  "key": "activo",
+                  "value": "false"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5 · R7 · Métricas",
+      "item": [
+        {
+          "name": "Métricas de notificaciones",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{notificacionesUrl}}/metricas/notificaciones",
+              "host": [
+                "{{notificacionesUrl}}"
+              ],
+              "path": [
+                "metricas",
+                "notificaciones"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                  "const m = pm.response.json();",
+                  "pm.test(\"enviadas y fallidas\", () => { pm.expect(m.totales.enviadas).to.be.at.least(3); pm.expect(m.totales.fallidas).to.be.at.least(1); });",
+                  "pm.test(\"latencia P95 por tipo\", () => m.porTipo.forEach(t => pm.expect(t.latencia).to.have.property(\"p95\")));",
+                  "pm.test(\"tasa de éxito por canal\", () => m.porCanal.forEach(c => pm.expect(c).to.have.property(\"tasaExitoPct\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Métricas por protocolo del gateway",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/metricas/protocolos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "metricas",
+                "protocolos"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

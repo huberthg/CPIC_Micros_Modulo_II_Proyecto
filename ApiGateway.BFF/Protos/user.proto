@@ -7,23 +7,23 @@ option csharp_namespace = "ECommerceGRPC.Users";
 package users.v1;
 
 service UserService {
-  // TODO 1 · Unary: un usuario por id (equivale a GET /api/users/{id}).
+  // Unary: un usuario por id (equivale a GET /api/users/{id}).
   rpc GetUser (GetUserRequest) returns (UserReply);
 
-  // TODO 1 · Unary: crea un usuario (equivale a POST /api/users).
+  // Unary: crea un usuario (equivale a POST /api/users).
   rpc CreateUser (CreateUserRequest) returns (UserReply);
 
-  // TODO 1 · Server streaming: un mensaje por usuario activo.
+  // Server streaming: un mensaje por usuario activo.
   rpc ListUsers (ListUsersRequest) returns (stream UserReply);
 
-  // TODO 1 · Unary: desactiva un usuario (borrado lógico, IsActive = false).
+  // Unary: desactiva un usuario (borrado lógico, IsActive = false).
   rpc DeactivateUser (DeactivateUserRequest) returns (DeactivateUserReply);
 
-  // TODO 6 · Server streaming en tiempo real: un mensaje por cada usuario creado o desactivado.
+  // Server streaming en tiempo real: un mensaje por cada usuario creado o desactivado.
   rpc WatchUserEvents (WatchUserEventsRequest) returns (stream UserEvent);
 }
 
-// Ya viene escrito: la respuesta con los datos de un usuario.
+// La respuesta con los datos de un usuario.
 // Nunca lleva la contraseña ni su hash.
 message UserReply {
   int32 id = 1;
@@ -34,7 +34,7 @@ message UserReply {
   string created_at = 6;   // fecha y hora UTC, formato ISO 8601
 }
 
-// TODO 1 · mensajes de petición
+// Mensajes de petición
 message GetUserRequest {
   int32 id = 1;
 }
@@ -58,7 +58,7 @@ message DeactivateUserReply {
   string message = 2;
 }
 
-// TODO 6 · mensajes del streaming de eventos
+// Mensajes del streaming de eventos
 message WatchUserEventsRequest {
 }
 
