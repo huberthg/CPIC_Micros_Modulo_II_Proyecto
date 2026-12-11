@@ -137,6 +137,12 @@ function Paso-Solicitud {
 
 function Paso-PuntaAPunta {
     Titulo "3 · R2 y R3 · De punta a punta: cola, envío y auditoría por gRPC"
+    # Al correr solo este paso no hay una notificación previa que rastrear.
+    if (-not $script:idNotificacion) {
+        $aceptada = Notificar EMAIL "1001"
+        Mostrar $aceptada
+        $script:idNotificacion = ($aceptada.Content | ConvertFrom-Json).id
+    }
     Start-Sleep -Seconds 4
     Nota "El consumidor envió y Auditoría registró el mismo id"
     Mostrar-Log notif-gateway $script:idNotificacion
@@ -274,8 +280,7 @@ try { $null = Invoke-RestMethod "$Gateway/health" -TimeoutSec 5 }
 catch { Write-Host "No responde $Gateway. Levante el sistema: docker compose up -d --build (en Infrastructure)." -ForegroundColor Red; exit 1 }
 
 Iniciar-Sesion "user@example.com" "Cliente2026!" *> $null
-# Valor de respaldo para retomar desde un paso posterior al de la solicitud.
-$script:idNotificacion = "Notificación"
+$script:idNotificacion = ""
 
 $primero = $Solo -gt 0 ? $Solo : $Desde
 $ultimo = $Solo -gt 0 ? $Solo : $pasos.Count
