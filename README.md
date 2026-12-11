@@ -2,6 +2,10 @@
 
 Proyecto final de Microservicios II. El servicio recibe solicitudes de notificación por REST y las envía de forma asíncrona, sin perder ninguna: por ejemplo, «avisar al usuario 2, por correo, que su pedido 1001 salió».
 
+## Video
+
+[Demostración del sistema](docs/video-demo.mp4) (4 min 20 s, con narración): los siete requisitos, una solicitud de punta a punta, un fallo que termina en la DLQ, el circuito abierto y el pipeline en verde.
+
 ## Integrantes
 
 - William Vargas Morales
