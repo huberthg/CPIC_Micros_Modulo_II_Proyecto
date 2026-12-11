@@ -21,6 +21,9 @@ public static class Telemetria
             .ConfigureResource(r => r.AddService(servicio))          // el nombre que muestra Jaeger
             .WithTracing(t => t
                 .AddSource(Fuente)
+                // El cliente gRPC envuelve cada llamada en su propia actividad; si no se exporta, Jaeger muestra
+                // la llamada colgando de un padre que no existe (traza «Incomplete»).
+                .AddLegacySource("Grpc.Net.Client.GrpcOut")
                 // Una llamada de SALIDA que no cuelga de ninguna solicitud (el sondeo de una cola cada 20 s, el envío
                 // de métricas cada 10 s) no se registra: sería ruido. Lo demás sigue la decisión de su span padre.
                 .SetSampler(new ParentBasedSampler(new SinSalidasSueltas()))

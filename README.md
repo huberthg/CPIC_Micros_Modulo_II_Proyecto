@@ -212,6 +212,7 @@ Con PowerShell 7, desde la raíz y con el sistema arriba:
 | `Probar-Gateway.ps1` · `Probar-Mensajeria.ps1` · `Probar-Resiliencia.ps1` | Autoverificaciones del curso |
 | `Generar-Carga.ps1` · `Medir-Latencia.ps1` | Carga y latencia de pedidos, para ver el tablero y las alarmas |
 | `Ver-Trazas.py` | Lista las trazas recientes en la terminal |
+| `Recorrido-Video.ps1` | Recorre todo el sistema paso a paso, con pausas para capturar pantallas o grabar el video |
 | `Despliegue/Desplegar-BlueGreen.ps1` | Blue-Green del servicio de Pagos, con rollback |
 
 Para el Blue-Green, primero se libera el puerto 5004:
