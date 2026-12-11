@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Proyecto final · Sistema de Notificaciones Inteligente",
-    "description": "Ejecutar completa y en orden (Run collection) con el sistema levantado: cd Infrastructure && docker compose up -d --build. Las carpetas 3 y 4 esperan al consumidor, por eso la corrida tarda cerca de medio minuto.",
+    "description": "Ejecutar completa y en orden (Run collection) con el sistema levantado: cd Infrastructure && docker compose up -d --build. Las carpetas 3 y 4 esperan al consumidor, por eso la corrida tarda cerca de un minuto.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -16,6 +16,14 @@
     {
       "key": "sqsUrl",
       "value": "http://localhost:4566"
+    },
+    {
+      "key": "jaegerUrl",
+      "value": "http://localhost:16686"
+    },
+    {
+      "key": "pedidoId",
+      "value": ""
     },
     {
       "key": "tokenCliente",
@@ -1328,6 +1336,375 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6 · Salud y resiliencia",
+      "item": [
+        {
+          "name": "El gateway está vivo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health/live",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health",
+                "live"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Los servicios gRPC están listos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health/ready",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health",
+                "ready"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Healthy\", () => pm.expect(pm.response.json().estado).to.eql(\"Healthy\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Estado de los circuitos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/metricas/resiliencia",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "metricas",
+                "resiliencia"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"todos cerrados\", () => pm.response.json().forEach(s => pm.expect(s.circuito).to.eql(\"cerrado\")));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7 · Pedidos y saga",
+      "item": [
+        {
+          "name": "Reponer stock del producto 1",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/productos/1/stock",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "productos",
+                "1",
+                "stock"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cantidad\": 50\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear pedido",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/pedidos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pedidos"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenCliente}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lineas\": [\n    {\n      \"productoId\": 1,\n      \"cantidad\": 1\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"202\", () => pm.response.to.have.status(202));",
+                  "pm.collectionVariables.set(\"pedidoId\", pm.response.json().pedidoId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "La saga lo confirma",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/pedidos/{{pedidoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pedidos",
+                "{{pedidoId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenCliente}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 2000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const pedido = pm.response.json();",
+                  "const listo = pedido.estado !== \"PENDIENTE\";",
+                  "const intentos = Number(pm.collectionVariables.get(\"intentos\") || 0) + 1;",
+                  "if (!listo && intentos < 20) {",
+                  "    pm.collectionVariables.set(\"intentos\", intentos);",
+                  "    pm.execution.setNextRequest(pm.info.requestId);",
+                  "} else {",
+                  "    pm.collectionVariables.set(\"intentos\", 0);",
+                  "    pm.test(\"CONFIRMADO\", () => pm.expect(pedido.estado).to.eql(\"CONFIRMADO\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8 · Tablero y trazas",
+      "item": [
+        {
+          "name": "El tablero tiene datos de R7",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tablero/datos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tablero",
+                "datos"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 2000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const paneles = pm.response.json().paneles;",
+                  "const conDatos = id => paneles.find(p => p.id === id).puntos.length > 0;",
+                  "const ids = [\"notificaciones\", \"p95Enviado\", \"exitoCorreo\", \"exitoSms\"];",
+                  "const listo = ids.every(conDatos);",
+                  "const intentos = Number(pm.collectionVariables.get(\"intentos\") || 0) + 1;",
+                  "if (!listo && intentos < 20) {",
+                  "    pm.collectionVariables.set(\"intentos\", intentos);",
+                  "    pm.execution.setNextRequest(pm.info.requestId);",
+                  "} else {",
+                  "    pm.collectionVariables.set(\"intentos\", 0);",
+                  "    pm.test(\"enviadas, P95 por tipo y éxito por canal\", () => ids.forEach(id => pm.expect(conDatos(id), id).to.be.true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Jaeger recibe las trazas",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{jaegerUrl}}/api/v3/services",
+              "host": [
+                "{{jaegerUrl}}"
+              ],
+              "path": [
+                "api",
+                "v3",
+                "services"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 2000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const servicios = pm.response.json().services;",
+                  "const esperados = [\"gateway\", \"notificaciones\", \"plantillas\", \"auditoria\", \"usuarios\"];",
+                  "const listo = esperados.every(s => servicios.includes(s));",
+                  "const intentos = Number(pm.collectionVariables.get(\"intentos\") || 0) + 1;",
+                  "if (!listo && intentos < 20) {",
+                  "    pm.collectionVariables.set(\"intentos\", intentos);",
+                  "    pm.execution.setNextRequest(pm.info.requestId);",
+                  "} else {",
+                  "    pm.collectionVariables.set(\"intentos\", 0);",
+                  "    pm.test(\"trazas de todo el flujo\", () => pm.expect(servicios).to.include.members(esperados));",
+                  "}"
                 ]
               }
             }

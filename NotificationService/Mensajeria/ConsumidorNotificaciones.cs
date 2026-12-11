@@ -1,6 +1,7 @@
 using Amazon.SQS;
 using Amazon.SQS.Model;
 using NotificationService.Notificaciones;
+using NotificationService.Observabilidad;
 
 namespace NotificationService.Mensajeria;
 
@@ -33,7 +34,12 @@ public class ConsumidorNotificaciones(
             try
             {
                 foreach (var mensaje in await Recibir(url, ct))
+                {
+                    // El span cuelga de la solicitud REST original: el traceparent viaja en el mensaje.
+                    using var span = PropagacionTraza.IniciarConsumo(
+                        "Enviar notificaciones-enviar", mensaje, PropagacionTraza.Activa(config));
                     await Procesar(url, mensaje, ct);
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
             catch (Exception ex)
@@ -54,6 +60,7 @@ public class ConsumidorNotificaciones(
             WaitTimeSeconds = 20,
             VisibilityTimeout = SegundosOcultoAlRecibir,
             MessageSystemAttributeNames = ["ApproximateReceiveCount"],
+            MessageAttributeNames = ["All"],
         }, ct);
         return respuesta.Messages ?? [];
     }

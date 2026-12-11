@@ -36,3 +36,6 @@ desktop.ini
 
 # Node (newman / Postman runs)
 node_modules/
+
+# Estado que genera el despliegue Blue-Green
+Despliegue/enrutador/activo/

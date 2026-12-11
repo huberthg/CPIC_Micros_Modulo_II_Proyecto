@@ -21,6 +21,8 @@ flowchart LR
     N -- "gRPC: registra cada envío" --> A["AuditService.gRPC :7005"]
 ```
 
+Además, cada servicio envía sus trazas a **Jaeger** y las métricas a **CloudWatch** (LocalStack), que alimenta el tablero y las alarmas. El sistema conserva el flujo de pedidos del curso (saga con Productos y Pagos).
+
 El gateway responde `202` en cuanto el mensaje queda en la cola; no espera el envío.
 
 ## Cómo levantar el sistema
@@ -33,16 +35,18 @@ docker compose up -d --build
 docker compose ps
 ```
 
-| Servicio | Dirección en su máquina |
-|----------|-------------------------|
+| Qué | Dirección en su máquina |
+|-----|-------------------------|
 | Gateway REST y Swagger | `http://localhost:5000/swagger` |
+| Tablero de métricas | `http://localhost:5000/tablero` |
+| Jaeger (trazas) | `http://localhost:16686` |
 | NotificationService (envíos y métricas) | `http://localhost:5003` |
-| Usuarios gRPC | `localhost:7002` |
-| Plantillas gRPC | `localhost:7004` |
-| Auditoría gRPC | `localhost:7005` |
-| LocalStack (SQS) | `http://localhost:4566` |
+| Usuarios, Plantillas y Auditoría gRPC | `localhost:7002`, `7004`, `7005` |
+| Productos, Pedidos y Pagos gRPC | `localhost:7001`, `7003`, `7006` |
+| LocalStack (SQS, SNS, CloudWatch) | `http://localhost:4566` |
+| Catálogo REST, Usuarios REST, SQL Server | `5001`, `5002`, `1434` |
 
-El kit del curso levanta además Productos (7001), Pedidos (7003), Catálogo REST (5001), Usuarios REST (5002) y SQL Server (1434). Para apagar: `docker compose down`.
+Para apagar: `docker compose down`.
 
 ## Usuarios de prueba
 
@@ -111,6 +115,25 @@ El gateway publica además sus métricas REST y gRPC en `GET http://localhost:50
 
 El gateway conserva los endpoints de productos, usuarios y pedidos del código base; se ven en Swagger.
 
+### Salud
+
+| Endpoint (puerto 5000) | Devuelve |
+|------------------------|----------|
+| `GET /health/live` | El gateway está vivo |
+| `GET /health/ready` | Estado de Productos, Usuarios, Pedidos y Plantillas; `503` si alguno no responde |
+
+### Pedidos (saga)
+
+`POST /api/v1/pedidos` responde `202`; la saga reserva el stock en Productos y cobra en Pagos, y compensa si el pago se rechaza. El estado se consulta en `GET /api/v1/pedidos/{id}`.
+
+```http
+POST http://localhost:5000/api/v1/pedidos
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{ "lineas": [ { "productoId": 1, "cantidad": 1 } ] }
+```
+
 ## Contratos gRPC
 
 | Contrato | Servicio |
@@ -118,6 +141,17 @@ El gateway conserva los endpoints de productos, usuarios y pedidos del código b
 | [`user.proto`](UserService.gRPC/Protos/user.proto) | Usuarios (del curso) |
 | [`plantillas.proto`](TemplateService.gRPC/Protos/plantillas.proto) | Plantillas |
 | [`auditoria.proto`](AuditService.gRPC/Protos/auditoria.proto) | Auditoría |
+| [`product.proto`](ProductService.gRPC/Protos/product.proto) · [`order.proto`](OrderService.gRPC/Protos/order.proto) · [`payment.proto`](PaymentService.gRPC/Protos/payment.proto) | Productos, Pedidos y Pagos |
+
+## Observabilidad
+
+- **Trazas:** en Jaeger, servicio `gateway`, una solicitud de notificación es **una sola traza** que cruza la cola: gateway → usuarios → plantillas → notificaciones → auditoría.
+- **Tablero:** enviadas, fallidas, P95 por tipo y tasa de éxito por canal, más los pedidos. Los valores son por ventana de 10 s; los acumulados están en `GET /metricas/notificaciones`.
+- **Alarmas** ([plantilla de CloudFormation](Infrastructure/cloudformation/observabilidad.yml)): dos SLO de notificaciones (99 % se envían; 95 % en menos de 500 ms) y una de pedidos cancelados.
+
+```bash
+docker exec notif-localstack awslocal cloudwatch describe-alarms --query "MetricAlarms[].[AlarmName,StateValue]" --output table
+```
 
 ## DLQ e idempotencia
 
@@ -128,7 +162,7 @@ Las carpetas 3 y 4 de la colección de Postman demuestran ambos casos.
 
 ## Resiliencia
 
-Todas las llamadas gRPC tienen timeout por intento, reintentos con backoff exponencial y circuit breaker. Los valores se ajustan en la sección `Resiliencia` de `appsettings.json`. Las operaciones que escriben datos solo se reintentan si no hubo conexión.
+`GET /metricas/resiliencia` muestra intentos, reintentos y estado de cada circuito. Todas las llamadas gRPC tienen timeout por intento, reintentos con backoff exponencial y circuit breaker. Los valores se ajustan en la sección `Resiliencia` de `appsettings.json`. Las operaciones que escriben datos solo se reintentan si no hubo conexión.
 
 Para verlo, con el sistema arriba y desde `Infrastructure`:
 
@@ -167,9 +201,33 @@ Con PowerShell 7 y el sistema arriba, envía 100 solicitudes seguidas y muestra 
 ./Probar-Carga.ps1
 ```
 
+## Más pruebas y despliegue
+
+Con PowerShell 7, desde la raíz y con el sistema arriba:
+
+| Script | Qué hace |
+|--------|----------|
+| `Probar-Gateway.ps1` · `Probar-Mensajeria.ps1` · `Probar-Resiliencia.ps1` | Autoverificaciones del curso |
+| `Generar-Carga.ps1` · `Medir-Latencia.ps1` | Carga y latencia de pedidos, para ver el tablero y las alarmas |
+| `Ver-Trazas.py` | Lista las trazas recientes en la terminal |
+| `Despliegue/Desplegar-BlueGreen.ps1` | Blue-Green del servicio de Pagos, con rollback |
+
+Para el Blue-Green, primero se libera el puerto 5004:
+
+```powershell
+docker compose -f Infrastructure/docker-compose.yml stop payment-grpc
+docker build -t ecommerce-grpc/pagos:v1 PaymentService.gRPC
+./Despliegue/Desplegar-BlueGreen.ps1 -Imagen ecommerce-grpc/pagos:v1
+./Despliegue/Apagar-BlueGreen.ps1
+```
+
 ## Pipeline
 
-[GitHub Actions](.github/workflows/ci.yml) compila la solución y ejecuta las pruebas. En `main` publica además en `ghcr.io/huberthg` las imágenes `notificaciones-api-gateway`, `notificaciones-template-grpc`, `notificaciones-audit-grpc` y `notificaciones-notification-service`.
+[GitHub Actions](.github/workflows/ci.yml) compila la solución y ejecuta las pruebas. En `main` publica además en `ghcr.io/huberthg` las imágenes `notificaciones-api-gateway`, `notificaciones-template-grpc`, `notificaciones-audit-grpc`, `notificaciones-notification-service` y `notificaciones-payment-grpc`.
+
+## Código base
+
+Parte del kit de la Clase 6 del curso (elaborado por Jairo Alberto Zúñiga Gómez), de donde vienen la saga, Pagos, Jaeger, el tablero, las alarmas y el despliegue Blue-Green. Se adaptó para que cubran el sistema de notificaciones.
 
 ## Límites conocidos
 

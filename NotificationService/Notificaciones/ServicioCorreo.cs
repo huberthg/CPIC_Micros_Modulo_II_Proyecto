@@ -12,12 +12,17 @@ public class ServicioCorreo(ILogger<ServicioCorreo> log)
 
     public bool CorreoCaido { get; set; }
 
+    // Tarea 3: fracción (0 a 1) de envíos que fallan al azar, para forzar que se gaste el presupuesto de error.
+    public double TasaFallo { get; set; }
+
     public IReadOnlyCollection<NotificacionEnviada> Enviadas => _enviadas.ToArray();
 
     public Task EnviarAsync(PedidoCreado e, int intento, CancellationToken ct)
     {
         if (CorreoCaido)
             throw new CorreoNoDisponibleException("el servidor de correo no responde (simulación activa)");
+        if (Random.Shared.NextDouble() < TasaFallo)
+            throw new CorreoNoDisponibleException($"fallo aleatorio del canal (tasa simulada {TasaFallo:P0})");
 
         _enviadas.Enqueue(new NotificacionEnviada(e.OrderId, e.EventId, e.Email, e.Total, intento, DateTime.UtcNow));
         log.LogInformation("Notificación enviada a {Email}: pedido {OrderId} por {Total} (intento {Intento})",

@@ -7,6 +7,7 @@
   <Project Path="NotificationService/NotificationService.csproj" />
   <Project Path="Notificaciones.Tests/Notificaciones.Tests.csproj" />
   <Project Path="OrderService.gRPC/OrderService.gRPC.csproj" />
+  <Project Path="PaymentService.gRPC/PaymentService.gRPC.csproj" />
   <Project Path="ProductService.gRPC/ProductService.gRPC.csproj" />
   <Project Path="TemplateService.gRPC/TemplateService.gRPC.csproj" />
   <Project Path="UserService.gRPC/UserService.gRPC.csproj" />

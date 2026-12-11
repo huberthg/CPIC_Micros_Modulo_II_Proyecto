@@ -71,6 +71,7 @@ jobs:
           - { servicio: template-grpc, carpeta: TemplateService.gRPC }
           - { servicio: audit-grpc, carpeta: AuditService.gRPC }
           - { servicio: notification-service, carpeta: NotificationService }
+          - { servicio: payment-grpc, carpeta: PaymentService.gRPC }
     steps:
       - name: Descargar el código
         uses: actions/checkout@v4

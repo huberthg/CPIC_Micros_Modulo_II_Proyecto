@@ -2,21 +2,27 @@
 //   Afuera: el navegador, Postman y Swagger hablan JSON por HTTP/1.1.
 //   Adentro: el gateway habla gRPC (HTTP/2) con Productos (7001), Usuarios (7002), Pedidos (7003) y Plantillas (7004).
 //   Además deja las notificaciones en la cola SQS «notificaciones-enviar» (R1).
+//   Clase 4: cada cliente gRPC lleva Polly (reintento + circuit breaker + timeout) y hay health checks
+//            de liveness (/health/live) y readiness (/health/ready).
 using System.Text;
-using System.Threading.RateLimiting;
+using Amazon.CloudWatch;
 using Amazon.Runtime;
+using ApiGateway.BFF.Observabilidad;
+using System.Threading.RateLimiting;
 using Amazon.SQS;
 using ApiGateway.BFF.Errores;
 using ApiGateway.BFF.Mensajeria;
 using ApiGateway.BFF.Metricas;
 using ApiGateway.BFF.Notificaciones;
 using ApiGateway.BFF.Resiliencia;
+using ApiGateway.BFF.Salud;
 using ApiGateway.BFF.Seguridad;
 using ECommerceGRPC.Orders;
 using ECommerceGRPC.Products;
 using ECommerceGRPC.Templates;
 using ECommerceGRPC.Users;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -124,12 +130,13 @@ builder.Services.AddRateLimiter(o =>
     // Lecturas públicas: 10 solicitudes cada 10 segundos por dirección IP.
     o.AddPolicy("lecturas", http => RateLimitPartition.GetFixedWindowLimiter(
         http.Connection.RemoteIpAddress?.ToString() ?? "sin-ip",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromSeconds(10) }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = config.GetValue("Limites:LecturasPor10s", 10), Window = TimeSpan.FromSeconds(10) }));
 
     // Clase 3 · Pedidos: 20 por minuto por usuario.
+    // Clase 6: los dos límites se leen de la configuración: el compose los sube para poder medir con carga.
     o.AddPolicy("pedidos", http => RateLimitPartition.GetFixedWindowLimiter(
         http.User.Identity?.Name ?? "anonimo",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = config.GetValue("Limites:PedidosPorMinuto", 20), Window = TimeSpan.FromMinutes(1) }));
 
     // Notificaciones: 600 por minuto por usuario. R3 pide que cien solicitudes seguidas se acepten,
     // así que el límite tiene que dejar pasar esa ráfaga y aun así frenar un abuso.
@@ -142,11 +149,25 @@ builder.Services.AddRateLimiter(o =>
         http.Connection.RemoteIpAddress?.ToString() ?? "sin-ip",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
 
+    // Clase 4 · Consultas del estado de un pedido: 60 por minuto por usuario (se consultan seguido).
+    o.AddPolicy("consultas", http => RateLimitPartition.GetFixedWindowLimiter(
+        http.User.Identity?.Name ?? "anonimo",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1) }));
+
     // Escrituras: 3 solicitudes cada 30 segundos por USUARIO (sale del token, no de la IP).
     o.AddPolicy("escrituras", http => RateLimitPartition.GetFixedWindowLimiter(
         http.User.Identity?.Name ?? "anonimo",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 3, Window = TimeSpan.FromSeconds(30) }));
 });
+
+// ── Clase 6 · Observabilidad: trazas (Jaeger) y métricas propias (CloudWatch en LocalStack) ─
+builder.Services.AgregarTelemetria(config, "gateway");
+builder.Services.AddSingleton<IAmazonCloudWatch>(_ =>
+    new AmazonCloudWatchClient(
+        new BasicAWSCredentials("test", "test"),
+        new AmazonCloudWatchConfig { ServiceURL = config["AWS:ServiceURL"], AuthenticationRegion = config["AWS:Region"] }));
+builder.Services.AddSingleton<MetricasCloudWatch>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<MetricasCloudWatch>());
 
 // ── Swagger UI: la documentación se arma sola con los controladores ───────
 builder.Services.AddEndpointsApiExplorer();
@@ -173,10 +194,21 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 
+// ── Clase 4 · Health checks ──────────────────────────────────────────────
+//   Liveness  (/health/live):  ¿el proceso del gateway está vivo? No le pregunta a nadie más.
+//   Readiness (/health/ready): ¿puede atender? Le pregunta a cada servicio gRPC del que depende.
+var salud = builder.Services.AddHealthChecks();
+salud.AddCheck("productos", new SaludServicioGrpc(config["GrpcServicios:Productos"]!), tags: ["ready"]);
+salud.AddCheck("usuarios", new SaludServicioGrpc(config["GrpcServicios:Usuarios"]!), tags: ["ready"]);
+salud.AddCheck("pedidos", new SaludServicioGrpc(config["GrpcServicios:Pedidos"]!), tags: ["ready"]);
+salud.AddCheck("plantillas", new SaludServicioGrpc(config["GrpcServicios:Plantillas"]!), tags: ["ready"]);
+
 var app = builder.Build();
+app.Services.GetRequiredService<MetricasCloudWatch>().Declarar("Solicitudes", "Errores5xx");
 
 app.UseExceptionHandler();
 app.UseMiddleware<MetricasRestMiddleware>();   // mide cada solicitud REST que entra
+app.UseMiddleware<MedirPedidosMiddleware>();   // Clase 6: latencia de los pedidos → CloudWatch
 app.UseSwagger();
 app.UseSwaggerUI();
 app.UseAuthentication();
@@ -186,6 +218,8 @@ app.UseRateLimiter();
 app.MapControllers();
 app.MapGet("/health", () => Results.Ok(new { estado = "ok", servicio = "ApiGateway.BFF" }))
    .ExcludeFromDescription();
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false, ResponseWriter = RespuestaSalud.Escribir });
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready"), ResponseWriter = RespuestaSalud.Escribir });
 
 Log.Information("ApiGateway.BFF escuchando en http://localhost:5000 · Swagger en /swagger");
 app.Run();
