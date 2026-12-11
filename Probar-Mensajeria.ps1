@@ -7,7 +7,7 @@
 param(
     [string]$Gateway = "http://localhost:5000",
     [string]$Notificaciones = "http://localhost:5003",
-    [string]$LocalStack = "c3sol-localstack"
+    [string]$LocalStack = "notif-localstack"
 )
 
 $script:pasa = 0
@@ -80,7 +80,7 @@ Prueba "2. La notificación del pedido $(if ($pedido) { $pedido } else { '(no se
 
 # ── TODO 3 · borrar después de notificar ──────────────────────────────────
 Start-Sleep -Seconds 12      # más que el visibility timeout (5 s): si no se borró, ya volvió
-$logs = docker logs --since 40s "c3sol-notification" 2>&1 | Out-String
+$logs = docker logs --since 40s "notif-notification" 2>&1 | Out-String
 $c = Colas
 $ok = $llego -and (Notificaciones $pedido).Count -eq 1 -and
       ($logs -notmatch "Duplicado: .*\(pedido $pedido\)") -and

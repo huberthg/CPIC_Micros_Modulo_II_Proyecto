@@ -2,6 +2,7 @@ using System.Text.Json;
 using Amazon.SQS;
 using Amazon.SQS.Model;
 using NotificationService.Notificaciones;
+using NotificationService.Observabilidad;
 
 namespace NotificationService.Mensajeria;
 
@@ -14,6 +15,7 @@ public class ConsumidorPedidos(
     IConfiguration config,
     ServicioCorreo correo,
     ControlDuplicados duplicados,
+    MetricasCloudWatch metricas,
     ILogger<ConsumidorPedidos> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
@@ -26,7 +28,11 @@ public class ConsumidorPedidos(
             try
             {
                 foreach (var m in await Recibir(url, ct))
+                {
+                    // Clase 6: span del consumidor; con la traza propagada, cuelga del pedido original.
+                    using var span = PropagacionTraza.IniciarConsumo("Notificar pedidos-notificar", m, PropagacionTraza.Activa(config));
                     await Procesar(url, m, ct);
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
             catch (Exception ex)
@@ -47,6 +53,7 @@ public class ConsumidorPedidos(
             MaxNumberOfMessages = 10,
             WaitTimeSeconds = 20,                                      // long polling
             MessageSystemAttributeNames = ["ApproximateReceiveCount"], // cuántas veces se ha recibido
+            MessageAttributeNames = ["All"],                           // Clase 6: trae el traceparent
         }, ct);
         return resp.Messages ?? [];
     }
@@ -81,12 +88,24 @@ public class ConsumidorPedidos(
         {
             log.LogError("Pedido {OrderId}: el intento {Intento} falló ({Motivo}). El mensaje NO se borra: vuelve a la cola en 5 s.",
                 e.OrderId, intento, ex.Message);
+            metricas.Contar("NotificacionesFallidas");             // Clase 6
             return;
         }
 
         duplicados.Marcar(e.EventId);
+        metricas.Contar("NotificacionesEnviadas");                 // Clase 6
+        RegistrarLatenciaExtremoAExtremo(e);
 
         await Borrar(url, m, ct);
+    }
+
+    // Tarea 3 · SLO de latencia: tiempo desde que se creó el pedido hasta que la notificación se envió (incluye la cola).
+    private void RegistrarLatenciaExtremoAExtremo(PedidoCreado e)
+    {
+        double ms = (DateTime.UtcNow - e.CreatedAt.ToUniversalTime()).TotalMilliseconds;
+        metricas.RegistrarLatencia("LatenciaNotificacion", ms);
+        metricas.Contar(ms <= config.GetValue("Observabilidad:UmbralLatenciaMs", 500)
+            ? "NotificacionesRapidas" : "NotificacionesLentas");
     }
 
     // Borrar = confirmar a SQS que el mensaje ya se procesó. Se usa el ReceiptHandle de ESTA recepción.

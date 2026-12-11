@@ -2,6 +2,7 @@
 using AuditService.gRPC.Auditoria;
 using AuditService.gRPC.Services;
 using Serilog;
+using AuditService.gRPC.Observabilidad;
 
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
@@ -16,11 +17,16 @@ builder.Services.AddSingleton<IRepositorioAuditoria, RepositorioAuditoriaEnMemor
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddGrpc(options => options.EnableDetailedErrors = true);
 builder.Services.AddGrpcReflection();
+// Salud estándar de gRPC (grpc.health.v1) y trazas hacia Jaeger.
+builder.Services.AddGrpcHealthChecks(o => o.UseHealthChecksCache = false)
+    .AddCheck("proceso", () => Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy());
+builder.Services.AgregarTelemetria(builder.Configuration, "auditoria");
 
 var app = builder.Build();
 
 app.MapGrpcService<AuditGrpcService>();
 app.MapGrpcReflectionService();
+app.MapGrpcHealthChecksService();
 
 Log.Information("AuditService.gRPC escuchando en el puerto 7005 (HTTP/2)");
 app.Run();

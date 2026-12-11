@@ -1,5 +1,8 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Amazon.SQS;
+using Amazon.SQS.Model;
+using ApiGateway.BFF.Observabilidad;
 
 namespace ApiGateway.BFF.Mensajeria;
 
@@ -15,7 +18,15 @@ public class PublicadorNotificacionesSqs(
     public async Task PublicarAsync(NotificacionEnviar evento, CancellationToken ct)
     {
         var url = await UrlDeLaColaAsync(ct);
-        var respuesta = await sqs.SendMessageAsync(url, JsonSerializer.Serialize(evento), ct);
+        using var span = Telemetria.Actividades.StartActivity("SQS publicar notificaciones-enviar", ActivityKind.Producer);
+        span?.SetTag("messaging.system", "aws_sqs");
+        span?.SetTag("notificacion.id", evento.EventId);
+        var respuesta = await sqs.SendMessageAsync(new SendMessageRequest
+        {
+            QueueUrl = url,
+            MessageBody = JsonSerializer.Serialize(evento),
+            MessageAttributes = PropagacionTraza.AtributosCon(span),
+        }, ct);
         log.LogInformation("Notificación {EventId} en la cola (MessageId SQS {MessageId})",
             evento.EventId, respuesta.MessageId);
     }

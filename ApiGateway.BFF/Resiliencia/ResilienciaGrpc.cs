@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 using Polly;
 using Polly.CircuitBreaker;
@@ -37,22 +38,27 @@ public static class ResilienciaGrpc
         // Con su manejador por defecto, el cliente gRPC abre la conexión por su cuenta y, si el servicio está
         // apagado, falla antes de llegar a estas políticas. Con HttpClientHandler el fallo pasa por ellas.
         cliente.ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler());
+        cliente.Services.TryAddSingleton<EventosResiliencia>();   // lo que muestra GET /metricas/resiliencia
 
         // El primero que se agrega queda por fuera: traduce lo que lanzan el circuito y el timeout.
         cliente.AddHttpMessageHandler(() => new ErroresDeResilienciaHandler());
         cliente.AddResilienceHandler("grpc", (pipeline, contexto) =>
         {
+            var eventos = contexto.ServiceProvider.GetRequiredService<EventosResiliencia>();
             var log = contexto.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Resiliencia");
             pipeline
-                .AddRetry(Reintentos(opciones, metodosRepetibles, cliente.Name, log))
-                .AddCircuitBreaker(Circuito(opciones, cliente.Name, log))
+                .AddRetry(Reintentos(opciones, metodosRepetibles, cliente.Name, eventos, log))
+                .AddCircuitBreaker(Circuito(opciones, cliente.Name, eventos, log))
                 .AddTimeout(TimeSpan.FromSeconds(opciones.TimeoutPorIntentoSegundos));
         });
+        // Va después de la resiliencia: cuenta cada intento que de verdad sale a la red.
+        cliente.AddHttpMessageHandler(sp => new ContadorIntentos(sp.GetRequiredService<EventosResiliencia>(), cliente.Name));
         return cliente;
     }
 
     private static HttpRetryStrategyOptions Reintentos(
-        OpcionesResiliencia opciones, string[] metodosRepetibles, string cliente, ILogger log) => new()
+        OpcionesResiliencia opciones, string[] metodosRepetibles, string cliente,
+        EventosResiliencia eventos, ILogger log) => new()
     {
         MaxRetryAttempts = opciones.Reintentos,
         Delay = TimeSpan.FromSeconds(opciones.EsperaBaseSegundos),
@@ -62,6 +68,7 @@ public static class ResilienciaGrpc
             args.Outcome.Exception, args.Context.GetRequestMessage(), metodosRepetibles)),
         OnRetry = args =>
         {
+            eventos.Reintento(cliente);
             log.LogWarning("{Cliente}: reintento {Numero} en {Espera:0} ms ({Motivo}).", cliente,
                 args.AttemptNumber + 1, args.RetryDelay.TotalMilliseconds, args.Outcome.Exception?.GetType().Name);
             return default;
@@ -69,7 +76,7 @@ public static class ResilienciaGrpc
     };
 
     private static HttpCircuitBreakerStrategyOptions Circuito(
-        OpcionesResiliencia opciones, string cliente, ILogger log) => new()
+        OpcionesResiliencia opciones, string cliente, EventosResiliencia eventos, ILogger log) => new()
     {
         MinimumThroughput = opciones.MinimoDeLlamadas,
         FailureRatio = opciones.FraccionDeFallos,
@@ -80,16 +87,19 @@ public static class ResilienciaGrpc
             || args.Outcome.Result?.StatusCode >= HttpStatusCode.InternalServerError),
         OnOpened = args =>
         {
+            eventos.Circuito(cliente, "abierto");
             log.LogError("{Cliente}: circuito ABIERTO por {Segundos} s.", cliente, args.BreakDuration.TotalSeconds);
             return default;
         },
         OnHalfOpened = _ =>
         {
+            eventos.Circuito(cliente, "medio abierto");
             log.LogWarning("{Cliente}: circuito medio abierto, se prueba una llamada.", cliente);
             return default;
         },
         OnClosed = _ =>
         {
+            eventos.Circuito(cliente, "cerrado");
             log.LogInformation("{Cliente}: circuito cerrado, el servicio respondió.", cliente);
             return default;
         },

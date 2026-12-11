@@ -28,10 +28,10 @@ public class PedidosController(OrderService.OrderServiceClient pedidos) : Contro
         return Ok(Mapeos.ADto(reply));
     }
 
-    /// <summary>Crea un pedido del usuario que inició sesión (Clase 3).</summary>
-    /// <remarks>Pedidos valida, asigna el número y publica OrderCreated en SNS. Responde 202 sin esperar
-    /// la notificación: esa la envía NotificationService cuando lee la cola pedidos-notificar.
-    /// Si el pedido no es válido responde 409 con los problemas y no publica nada.</remarks>
+    /// <summary>Crea un pedido del usuario que inició sesión (Clases 3 y 4).</summary>
+    /// <remarks>Pedidos valida, asigna el número y publica OrderCreated en SNS. Responde 202 sin esperar:
+    /// el pedido queda PENDIENTE mientras la saga reserva el stock y cobra. Consulte su estado con
+    /// GET /api/v1/pedidos/{id}. Si el pedido no es válido responde 409 con los problemas y no publica nada.</remarks>
     [HttpPost]
     [EnableRateLimiting("pedidos")]
     [ProducesResponseType<PedidoCreadoDto>(StatusCodes.Status202Accepted)]
@@ -45,5 +45,20 @@ public class PedidosController(OrderService.OrderServiceClient pedidos) : Contro
 
         var reply = await pedidos.CreateOrderAsync(Mapeos.AValidateOrder(userId, dto), cancellationToken: ct);
         return Accepted(Mapeos.ADto(reply));
+    }
+
+    /// <summary>Estado de un pedido en la saga (Clase 4): PENDIENTE, CONFIRMADO o CANCELADO, con sus pasos.</summary>
+    /// <remarks>Solo lo ve su dueño (o el rol Admin). Para cualquier otro usuario responde 404.</remarks>
+    [HttpGet("{id:int}")]
+    [EnableRateLimiting("consultas")]
+    [ProducesResponseType<EstadoPedidoDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<EstadoPedidoDto>> Estado(int id, CancellationToken ct)
+    {
+        var reply = await pedidos.GetOrderAsync(new GetOrderRequest { OrderId = id }, cancellationToken: ct);
+        if (reply.UserId.ToString() != User.FindFirst("sub")?.Value && !User.IsInRole("Admin"))
+            return NotFound(new { error = $"No existe el pedido {id}." });
+        return Ok(Mapeos.ADto(reply));
     }
 }

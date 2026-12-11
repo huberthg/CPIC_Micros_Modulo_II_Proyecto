@@ -44,7 +44,10 @@ public static class Mapeos
 
     public static PedidoCreadoDto ADto(CreateOrderReply r) =>
         new(r.OrderId, Math.Round((decimal)r.Total, 2), r.EventId,
-            "Creado. La notificación se envía por mensajería (SNS → SQS), sin que usted espere.");
+            "PENDIENTE. La saga reserva el stock y cobra; consulte GET /api/v1/pedidos/" + r.OrderId);
+
+    public static EstadoPedidoDto ADto(OrderStatusReply r) =>
+        new(r.OrderId, r.Status, Math.Round((decimal)r.Total, 2), r.Steps.ToList());
 
     public static ValidacionPedidoDto ADto(ValidateOrderReply r) =>
         new(r.IsValid, r.Problems.ToList(), Math.Round((decimal)r.Total, 2));

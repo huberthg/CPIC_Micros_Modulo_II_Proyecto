@@ -2,6 +2,9 @@
 // Clase 2: ValidateOrder pregunta a Usuarios y a Productos.
 // Clase 3: CreateOrder valida, asigna un número y PUBLICA el evento OrderCreated en SNS.
 //          No espera a nadie: quien necesite saber del pedido se suscribe al tópico.
+// Clase 4: el pedido nace PENDIENTE. La saga (OrquestadorSaga, en este mismo servicio) lee OrderCreated de la
+//          cola pedidos-procesar, reserva el stock y cobra; termina CONFIRMADO o, si el pago se rechaza,
+//          compensa (libera el stock) y queda CANCELADO. GetOrder muestra el estado y los pasos.
 syntax = "proto3";
 
 option csharp_namespace = "ECommerceGRPC.Orders";
@@ -17,6 +20,9 @@ service OrderService {
   // y publica OrderCreated en el tópico SNS «pedidos-creados». Si no es válido,
   // responde FAILED_PRECONDITION con los problemas y no publica nada.
   rpc CreateOrder (ValidateOrderRequest) returns (CreateOrderReply);
+
+  // Clase 4 · Unary. Estado del pedido en la saga y los pasos que lleva. NOT_FOUND si no existe.
+  rpc GetOrder (GetOrderRequest) returns (OrderStatusReply);
 }
 
 message OrderItem {
@@ -39,4 +45,17 @@ message CreateOrderReply {
   int32 order_id = 1;
   double total = 2;
   string event_id = 3;            // identificador del evento publicado (sirve para detectar duplicados)
+}
+
+// ── Clase 4 · Saga ─────────────────────────────────────────────────────────
+message GetOrderRequest {
+  int32 order_id = 1;
+}
+
+message OrderStatusReply {
+  int32 order_id = 1;
+  int32 user_id = 2;
+  string status = 3;           // PENDIENTE, CONFIRMADO o CANCELADO
+  double total = 4;
+  repeated string steps = 5;   // «hh:mm:ss · qué pasó», en orden
 }

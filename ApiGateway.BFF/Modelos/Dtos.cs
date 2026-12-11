@@ -42,3 +42,6 @@ public record NotificacionDto(
 
 // 202 = aceptada: el envío ocurre después, por mensajería. El id sirve para buscarla en Auditoría.
 public record NotificacionAceptadaDto(string Id, string Estado);
+
+// Clase 4: respuesta de GET /api/v1/pedidos/{id}. Estado = PENDIENTE, CONFIRMADO o CANCELADO.
+public record EstadoPedidoDto(int PedidoId, string Estado, decimal Total, List<string> Pasos);

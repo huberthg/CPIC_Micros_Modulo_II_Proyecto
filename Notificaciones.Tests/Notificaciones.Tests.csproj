@@ -24,6 +24,7 @@
     <!-- Alias: el gateway (cliente) y Plantillas (servidor) generan las mismas clases del contrato. -->
     <ProjectReference Include="..\ApiGateway.BFF\ApiGateway.BFF.csproj" Aliases="Gateway" />
     <ProjectReference Include="..\NotificationService\NotificationService.csproj" Aliases="Notif" />
+    <ProjectReference Include="..\PaymentService.gRPC\PaymentService.gRPC.csproj" />
   </ItemGroup>
 
 </Project>
