@@ -1,0 +1,25 @@
+
+== Enviando 100 solicitudes seguidas
+Aceptadas (202): 100 · rechazadas: 0 · tiempo en aceptarlas: 4 s (25 solicitudes/s)
+
+== Esperando a que NotificationService las procese (máx. 120 s)
+  procesadas 100 de 100
+
+== Métricas de R7 (100 solicitudes, 6.1 s de punta a punta)
+Enviadas: 100 · Fallidas: 0 · Reintentos: 0 · Duplicadas: 0
+
+Latencia por tipo (ms, desde que el gateway acepta hasta que el canal envía):
+
+Tipo            Enviadas Fallidas Promedio   P50   P95 Maximo
+----            -------- -------- --------   ---   --- ------
+ORDER_CANCELLED       50        0    18.70    17 29.50  36.20
+ORDER_SHIPPED         50        0    19.10 15.20 34.70 104.60
+
+Tasa de éxito por canal:
+
+Canal Enviadas Fallidas Exito %
+----- -------- -------- -------
+EMAIL       50        0     100
+SMS         50        0     100
+
+OK: las 100 solicitudes se aceptaron y todas terminaron procesadas.

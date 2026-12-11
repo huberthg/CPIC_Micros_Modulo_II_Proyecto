@@ -1,0 +1,5 @@
+escenario,solicitudes,codigos,promedio_ms,p50_ms,p95_ms,max_ms
+normal (todo arriba),20,202 x20,26.3,25.8,31.7,39.1
+Plantillas detenido (docker stop),20,503 x20,220.7,18.5,26.5,4060.1
+Plantillas recuperado,5,202 x5,50.4,23.8,159.7,159.7
+Plantillas colgado (docker pause),3,sin respuesta tras 60 s x3,,,,

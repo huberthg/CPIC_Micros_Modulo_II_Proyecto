@@ -145,6 +145,8 @@ Content-Type: application/json
 
 ## Observabilidad
 
+El [reporte de métricas](REPORTE_METRICAS.md) muestra la carga de prueba, la latencia P95 por tipo y la mejora aplicada.
+
 - **Trazas:** en Jaeger, servicio `gateway`, una solicitud de notificación es **una sola traza** que cruza la cola: gateway → usuarios → plantillas → notificaciones → auditoría.
 - **Tablero:** enviadas, fallidas, P95 por tipo y tasa de éxito por canal, más los pedidos. Los valores son por ventana de 10 s; los acumulados están en `GET /metricas/notificaciones`.
 - **Alarmas** ([plantilla de CloudFormation](Infrastructure/cloudformation/observabilidad.yml)): dos SLO de notificaciones (99 % se envían; 95 % en menos de 500 ms) y una de pedidos cancelados.

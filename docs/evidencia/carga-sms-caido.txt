@@ -1,0 +1,31 @@
+Simulación: el canal SMS está caído durante la carga.
+
+== Enviando 100 solicitudes seguidas
+Aceptadas (202): 100 · rechazadas: 0 · tiempo en aceptarlas: 3 s (33.3 solicitudes/s)
+
+== Esperando a que NotificationService las procese (máx. 120 s)
+  procesadas 50 de 100
+  procesadas 50 de 100
+  procesadas 50 de 100
+  procesadas 50 de 100
+  procesadas 68 de 100
+  procesadas 100 de 100
+
+== Métricas de R7 (100 solicitudes, 15.3 s de punta a punta)
+Enviadas: 50 · Fallidas: 50 · Reintentos: 100 · Duplicadas: 0
+
+Latencia por tipo (ms, desde que el gateway acepta hasta que el canal envía):
+
+Tipo            Enviadas Fallidas Promedio   P50   P95 Maximo
+----            -------- -------- --------   ---   --- ------
+ORDER_CANCELLED       25       25    16.20 14.30 32.80  33.90
+ORDER_SHIPPED         25       25       17 15.40 37.50  46.90
+
+Tasa de éxito por canal:
+
+Canal Enviadas Fallidas Exito %
+----- -------- -------- -------
+EMAIL       50        0     100
+SMS          0       50       0
+
+OK: las 100 solicitudes se aceptaron y todas terminaron procesadas.
